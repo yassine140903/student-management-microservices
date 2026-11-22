@@ -1,0 +1,9 @@
+# M0 placeholder: Prometheus scrapes only itself.
+# M7 adds the Spring services (on the host, via host.docker.internal or Eureka SD).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

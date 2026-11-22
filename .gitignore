@@ -1,0 +1,31 @@
+# Build output
+target/
+!.mvn/wrapper/maven-wrapper.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Secrets (commit .env.example only)
+.env
+.env.*
+!.env.example
+
+# Runtime files written by scripts/start-all.ps1
+logs/
+.run/
+*.log
+
+# IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+.sts4-cache/
+
+# OS
+.DS_Store
+Thumbs.db
