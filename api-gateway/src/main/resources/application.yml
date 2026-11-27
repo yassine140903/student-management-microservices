@@ -1,0 +1,9 @@
+# Bootstrap only: the gateway's name and where to fetch the rest. Port, routes, CORS, Eureka and
+# actuator settings come from the config server (config-repo/api-gateway.yml and config-repo/application.yml).
+# The import is not optional: without the config server the gateway fails to start.
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"

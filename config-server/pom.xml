@@ -13,7 +13,6 @@
     <name>config-server</name>
     <description>Centralized configuration (Git-backed, native profile for offline dev)</description>
 
-    <!-- M0: dependencies only, no code yet. They prove the BOMs resolve together. -->
     <dependencies>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
@@ -33,4 +32,13 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>

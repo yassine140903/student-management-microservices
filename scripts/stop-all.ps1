@@ -5,10 +5,13 @@
     .\scripts\stop-all.ps1             # stop Java services only; MySQL / Axon Server keep running
 .EXAMPLE
     .\scripts\stop-all.ps1 -Docker     # also docker compose down (volumes and data are kept)
+.EXAMPLE
+    .\scripts\stop-all.ps1 -Only api-gateway   # stop just one service, e.g. to restart it
 #>
 [CmdletBinding()]
 param(
-    [switch]$Docker
+    [switch]$Docker,
+    [string[]]$Only
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 Write-Host '== Spring services' -ForegroundColor Cyan
 $reversed = @($Services)
 [array]::Reverse($reversed)
+if ($Only) { $reversed = @($reversed | Where-Object { $Only -contains $_.Name }) }
 foreach ($svc in $reversed) {
     $name = $svc.Name
     $proc = Get-RunningServiceProcess $name

@@ -42,7 +42,7 @@ Notes:
 
 ## Host JVMs
 
-Not measured yet. The Spring services have no code until M1.
+Only the three M1 platform services have been measured (section below). The business services are not measured yet.
 
 ## M0 review: `core` profile (2026-11-27)
 
@@ -67,3 +67,24 @@ Sample 2, measured at 2026-11-27T08:24:41Z, **8 min 49 s** after the re-created 
 | sms-axonserver | 646.5 MiB | 768 MiB | 84.18 % | 0.59 % |
 
 Note: Axon Server sits at about 85-90 % of its 768 MiB cap in every sample so far (83.78 %, 85.52 %, 90.45 %, 84.18 %). This must be addressed before the CQRS work in M3 (raise `mem_limit` or lower the heap); which one is not decided. `mem_limit` and the heap were not changed here.
+
+## M1: platform JVMs, idle (2026-11-27)
+
+`config-server` (native profile), `discovery-server` and `api-gateway` started together with
+`.\scripts\start-all.ps1 -SkipDocker -Only config-server,discovery-server,api-gateway` (each with `-Xmx192m`, the other JVM flags
+from `scripts\common.ps1`). All three were healthy at 10:14:10; the sample below was taken at 10:19:41, **5 min 31 s after the
+last service became healthy** (5 min 50 s after the script started). No request was sent to the services after the script's own health checks; Eureka listed `CONFIG-SERVER` and `API-GATEWAY` as UP right after the sample.
+
+```powershell
+Get-Process -Id (Get-Content .run\<service>.pid) | Select-Object Id, @{n='WS(MiB)';e={[math]::Round($_.WorkingSet64/1MB,1)}}
+```
+
+| Service | PID | Working set (MiB) | `-Xmx` |
+|---|---|---|---|
+| config-server | 8052 | 188.6 | 192m |
+| discovery-server | 3056 | 199.4 | 192m |
+| api-gateway | 14024 | 199.8 | 192m |
+| **Total** | | **587.9** | |
+
+Working set is the resident memory of the Windows process (heap plus metaspace, thread stacks and off-heap buffers), so it can exceed `-Xmx`.
+Single sample: not repeated, and not measured under load. Docker containers were not running during this sample.

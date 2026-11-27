@@ -228,3 +228,158 @@ docker compose --profile core rm -s -f axonserver; docker compose --profile core
 ```
 Proves the fix: after removing and re-creating the container (what `docker compose down` + `up` does), Axon
 Server becomes `healthy` again and its log shows no `FatalState`.
+
+---
+
+## M1: Platform (config-server, discovery-server, api-gateway)
+
+M1 needs no Docker. Run everything from the repository root in PowerShell.
+
+### Build and test
+
+```powershell
+.\mvnw.cmd -B -ntp verify
+```
+Builds all modules, runs the tests (config-server 4, discovery-server 3, api-gateway 14) and repackages the three platform modules as runnable Spring Boot jars.
+
+```powershell
+.\mvnw.cmd -B -ntp -pl api-gateway verify
+```
+Builds and tests a single module (here the gateway).
+
+### Start and stop
+
+```powershell
+.\scripts\start-all.ps1 -SkipDocker -Only config-server,discovery-server,api-gateway
+```
+Starts the three services in order (config, discovery, gateway) on the host JVM with `-Xmx192m` and waits for each `/actuator/health` to be UP. config-server uses the `native` profile (`config-repo/` from disk) by default.
+
+```powershell
+.\scripts\stop-all.ps1
+```
+Stops all services started by the script (force-kill, reverse order). Docker is left alone.
+
+```powershell
+.\scripts\stop-all.ps1 -Only api-gateway; .\scripts\start-all.ps1 -SkipDocker -Only api-gateway
+```
+Restarts just the gateway (the restart path for a config change; it re-reads its config from the config server on start).
+
+### Check the platform
+
+```powershell
+curl.exe -s http://localhost:8888/api-gateway/default
+```
+Shows the configuration the config server serves to the gateway: `api-gateway.yml` first, then the shared `application.yml`. With `native` the property source names are `file:config-repo/...`.
+
+```powershell
+curl.exe -s http://localhost:8888/actuator/health
+```
+Config server health (must be `UP` on the native profile).
+
+```powershell
+curl.exe -s -H "Accept: application/json" http://localhost:8761/eureka/apps
+```
+Lists what is registered in Eureka: `CONFIG-SERVER` and `API-GATEWAY`. config-server starts before Eureka, so it needs a few heartbeats (5 s each) after Eureka comes up before it appears. Open http://localhost:8761 for the dashboard.
+
+```powershell
+curl.exe -s http://localhost:8080/actuator/gateway/routes
+```
+Lists the routes the gateway loaded from config-server: `student-service`, `course-service`, `enrollment-service`.
+
+```powershell
+curl.exe -s -i http://localhost:8080/api/students
+```
+Sends a request with no correlation header: `503 Service Unavailable` (no `student-service` instance yet; expected until M2) and a generated `X-Correlation-Id` response header.
+
+```powershell
+curl.exe -s -i -H "X-Correlation-Id: demo-42" http://localhost:8080/api/students
+```
+A valid id (letters, digits, `-`, at most 64 characters) is kept: the response carries `X-Correlation-Id: demo-42`.
+
+```powershell
+curl.exe -s -i -H "X-Correlation-Id: bad value;<x>" http://localhost:8080/api/students
+```
+An invalid id is replaced by a generated UUID.
+
+```powershell
+curl.exe -s -i -X OPTIONS -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" http://localhost:8080/api/students
+```
+CORS preflight from a local frontend: `200` with `Access-Control-Allow-Origin: http://localhost:5173`. The same request with `Origin: http://evil.example` gets `403`.
+
+### Change a route without restarting (refresh)
+
+1. Edit `config-repo/api-gateway.yml`, for example append `,/api/students-test/**` to the student route's `Path=` predicate. In `native` mode the config server serves the file as soon as it is saved.
+2. Re-read the config on the gateway:
+
+```powershell
+curl.exe -s -X POST http://localhost:8080/actuator/refresh
+```
+The gateway re-reads its configuration from the config server and rebuilds its routes. It answers with the list of property keys that changed.
+
+3. Check the result:
+
+```powershell
+curl.exe -s http://localhost:8080/actuator/gateway/routes
+```
+The student route now lists the new path. Revert the file and refresh again to go back.
+
+### Git backend
+
+```powershell
+$env:CONFIG_GIT_URI = 'file:///C:/Users/benje/Iter/student-management-microservices'
+$env:CONFIG_GIT_LABEL = 'm1-platform'
+.\scripts\stop-all.ps1 -Only config-server
+.\scripts\start-all.ps1 -SkipDocker -Only config-server -ConfigSource git
+```
+Restarts only the config server on the Git backend, cloning this local repository at branch `m1-platform` (nothing is pushed). Only committed files are served.
+
+```powershell
+curl.exe -s http://localhost:8888/api-gateway/default
+```
+Now the property source names are `file:///.../config-repo/api-gateway.yml` (the Git clone) and the response has a `version` equal to the commit hash (`git rev-parse m1-platform`).
+
+```powershell
+curl.exe -s http://localhost:8888/api-gateway/default/main
+```
+Asks for another label: branch `main` has no `config-repo/` yet, so the response has no property sources.
+
+```powershell
+Remove-Item Env:CONFIG_GIT_URI, Env:CONFIG_GIT_LABEL
+.\scripts\stop-all.ps1 -Only config-server
+.\scripts\start-all.ps1 -SkipDocker -Only config-server -ConfigSource native
+```
+Switches back to the native backend.
+
+### Git backend on GitHub (private repository, token)
+
+The GitHub repository is private, so the config server authenticates with a fine-grained personal access token
+(this repository only, read-only *Contents*). Create it on GitHub under Settings > Developer settings >
+Personal access tokens > Fine-grained tokens, then put it in `.env`:
+
+```powershell
+notepad .env
+```
+Set `CONFIG_GIT_USERNAME=<your GitHub username>` and `CONFIG_GIT_PASSWORD=<the token>`; `.env` is git-ignored.
+
+```powershell
+.\scripts\stop-all.ps1 -Only config-server
+.\scripts\start-all.ps1 -SkipDocker -Only config-server -ConfigSource git
+```
+Clones the GitHub repository with the token (branch `main` by default; set `$env:CONFIG_GIT_LABEL` for another branch, which must be pushed).
+
+```powershell
+curl.exe -s http://localhost:8888/api-gateway/default
+```
+The property source names now start with `https://github.com/...`, and `version` is the commit hash on GitHub.
+
+```powershell
+Select-String -Path logs\config-server.log -Pattern "TransportException" | Select-Object -First 1
+```
+If the config server never becomes healthy: shows the Git error. `Authentication is required but no CredentialsProvider has been registered` means the token is missing from `.env`.
+
+### Memory
+
+```powershell
+Get-Process -Id (Get-Content .run\config-server.pid) | Select-Object Id, @{n='WS(MiB)';e={[math]::Round($_.WorkingSet64/1MB,1)}}
+```
+Working set of one service JVM (repeat for `discovery-server` and `api-gateway`); the numbers are recorded in `docs/MEMORY.md`.

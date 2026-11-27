@@ -13,7 +13,6 @@
     <name>api-gateway</name>
     <description>Spring Cloud Gateway: routing to business services via Eureka</description>
 
-    <!-- M0: dependencies only, no code yet. They prove the BOMs resolve together. -->
     <dependencies>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
@@ -37,4 +36,13 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>

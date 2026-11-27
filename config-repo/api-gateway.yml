@@ -1,0 +1,49 @@
+# api-gateway: routes, CORS and actuator exposure. Served by the config server; the gateway's own
+# application.yml only holds its name and the config import.
+
+server:
+  port: 8080
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              # Routes are declared explicitly below, not generated from every service in Eureka.
+              enabled: false
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                # Local frontends only (any port on localhost).
+                allowedOriginPatterns: "http://localhost:[*]"
+                allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+                allowedHeaders: "*"
+                exposedHeaders: [X-Correlation-Id]
+                maxAge: 3600
+          routes:
+            - id: student-service
+              uri: lb://student-service
+              predicates:
+                - Path=/api/students/**,/api/departments/**
+            - id: course-service
+              uri: lb://course-service
+              predicates:
+                - Path=/api/courses/**
+            - id: enrollment-service
+              uri: lb://enrollment-service
+              predicates:
+                - Path=/api/enrollments/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Replaces the shared list from application.yml, so the shared entries are repeated here.
+        include: health,info,refresh,gateway
+  endpoint:
+    gateway:
+      # Exposing the endpoint is not enough: with Spring Boot 3.4+ the gateway endpoint's default access is
+      # NONE, so it must be opened explicitly (it lists routes at /actuator/gateway/routes).
+      access: unrestricted
