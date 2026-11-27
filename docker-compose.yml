@@ -52,6 +52,8 @@ services:
     volumes:
       - axon-data:/axonserver/data
       - axon-events:/axonserver/events
+      # The replication log must survive container re-creation together with data and events.
+      - axon-log:/axonserver/log
     mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8024/actuator/health | grep -q '\"status\":\"UP\"'"]
@@ -104,5 +106,6 @@ volumes:
   mysql-data:
   axon-data:
   axon-events:
+  axon-log:
   prometheus-data:
   grafana-data:

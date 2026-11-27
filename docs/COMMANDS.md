@@ -93,12 +93,12 @@ docker logs sms-mysql 2>&1 | Select-String "init:"
 Confirms the init script created the three schemas and users.
 
 ```powershell
-docker exec -it sms-mysql mysql -ustudent_svc -p -h127.0.0.1 -e "SHOW DATABASES;"
+docker exec -it sms-mysql mysql -ustudent_svc -p --host=127.0.0.1 -e "SHOW DATABASES;"
 ```
 Logs in as the student-service user (password from `.env`): it only sees `student_db`.
 
 ```powershell
-docker exec -it sms-mysql mysql -ustudent_svc -p -h127.0.0.1 -e "CREATE TABLE course_db.x(id int);"
+docker exec -it sms-mysql mysql -ustudent_svc -p --host=127.0.0.1 -e "CREATE TABLE course_db.x(id int);"
 ```
 Proves the schema boundary: fails with `ERROR 1142 ... CREATE command denied`.
 
@@ -130,3 +130,101 @@ Stops the Java services (reverse order) and the containers; named volumes keep t
 docker compose --profile core down -v
 ```
 Stops the containers **and deletes their volumes**; use it to re-run the MySQL init script from scratch.
+
+---
+
+## M0 review fixes (2026-11-27)
+
+```powershell
+git switch -c fix/m0-review
+```
+Creates the branch for the review fixes.
+
+```powershell
+git update-index --chmod=+x mvnw docker/mysql/init/01-schemas-and-users.sh
+```
+Marks both scripts executable in the Git index (Windows does not track the bit), so `./mvnw` and the MySQL init script work on Linux CI.
+
+```powershell
+git ls-files -s mvnw docker/mysql/init/01-schemas-and-users.sh
+```
+Shows the recorded file mode; both must start with `100755`.
+
+```powershell
+docker compose config --quiet
+```
+Validates `docker-compose.yml` after adding the `axon-log` volume (exit code 0).
+
+```powershell
+docker compose --profile core up -d
+```
+Re-creates `sms-axonserver` with the new `axon-log` volume; MySQL is left running.
+
+```powershell
+docker inspect -f "{{.State.Health.Status}}" sms-axonserver
+```
+Prints `healthy` once Axon Server has started.
+
+```powershell
+docker inspect -f "{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}" sms-axonserver
+```
+Lists the volumes mounted into Axon Server; `sms_axon-log` must be on `/axonserver/log`.
+
+```powershell
+docker inspect -f "{{.State.StartedAt}}" sms-axonserver
+```
+Start time of the current Axon Server container, used to time the memory sample.
+
+```powershell
+docker logs sms-axonserver 2>&1 | Select-String "Shutdown scheduled"
+```
+Shows the trial shutdown time that Axon Server logs (start time plus 12 h).
+
+```powershell
+docker exec -it sms-mysql mysql -ustudent_svc -p --host=127.0.0.1 -e "SHOW DATABASES;"
+```
+Re-checks the schema boundary: only `information_schema`, `performance_schema` and `student_db` are listed. `--host=` is written with `=` because Windows PowerShell 5.1 turns an unquoted `-h127.0.0.1` into `127`.
+
+```powershell
+docker exec -it sms-mysql mysql -ustudent_svc -p --host=127.0.0.1 -e "CREATE TABLE course_db.x(id int);"
+```
+Fails with `ERROR 1142 ... CREATE command denied`: the student user cannot write to another service's schema.
+
+```powershell
+docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}" sms-mysql sms-axonserver
+```
+Memory sample of the `core` containers; results are in `docs/MEMORY.md`.
+
+```powershell
+.\mvnw.cmd -B -ntp verify
+```
+Full build after the fixes (must end with BUILD SUCCESS).
+
+### One-time Axon Server reset for environments created before the `axon-log` volume
+
+An Axon Server that already ran with the old compose file keeps its replication log in an anonymous volume.
+After the change it starts with an empty `sms_axon-log` next to the old `sms_axon-data`, logs
+`Last applied index ... is higher than last log index 0` and stays unhealthy (HTTP 503 on :8024).
+The M0 Axon Server had stored no events, so the fix was to start it from fresh volumes. **This deletes all
+Axon Server data (events included) and cannot be undone**; MySQL is not affected.
+
+```powershell
+docker compose --profile core rm -s -f axonserver
+```
+Stops and removes the Axon Server container (MySQL keeps running).
+
+```powershell
+docker volume rm sms_axon-data sms_axon-events sms_axon-log
+```
+Deletes the three Axon Server volumes.
+
+```powershell
+docker compose --profile core up -d axonserver
+```
+Starts Axon Server on fresh volumes; `docker inspect -f "{{.State.Health.Status}}" sms-axonserver` reaches `healthy`.
+
+```powershell
+docker compose --profile core rm -s -f axonserver; docker compose --profile core up -d axonserver
+```
+Proves the fix: after removing and re-creating the container (what `docker compose down` + `up` does), Axon
+Server becomes `healthy` again and its log shows no `FatalState`.

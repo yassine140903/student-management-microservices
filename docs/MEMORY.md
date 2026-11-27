@@ -43,3 +43,27 @@ Notes:
 ## Host JVMs
 
 Not measured yet. The Spring services have no code until M1.
+
+## M0 review: `core` profile (2026-11-27)
+
+Both samples use the same command as above:
+
+```powershell
+docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}" sms-mysql sms-axonserver
+```
+
+Sample 1, measured by the reviewer at 2026-11-27T08:08:57Z, about 50 s after the containers started. **This was taken during startup, so it is not comparable to the M0 idle numbers above.**
+
+| Container | Mem usage | Limit | % of limit | CPU |
+|---|---|---|---|---|
+| sms-mysql | 224 MiB | 512 MiB | 43.75 % | 0.33 % |
+| sms-axonserver | 694.6 MiB | 768 MiB | 90.45 % | 1.84 % |
+
+Sample 2, measured at 2026-11-27T08:24:41Z, **8 min 49 s** after the re-created `sms-axonserver` container started (`StartedAt` 2026-11-27T08:15:51.7Z). **Caveat: this Axon Server never became healthy.** After the `axon-log` volume was added, it started with an empty replication log on top of the old data volume and logged `Last applied index ... is higher than last log index 0`, so the healthcheck stayed failing (status `unhealthy`, HTTP 503 on :8024). The Axon figure is therefore a partly started server, not a normal idle one; MySQL was not affected.
+
+| Container | Mem usage | Limit | % of limit | CPU |
+|---|---|---|---|---|
+| sms-mysql | 256.2 MiB | 512 MiB | 50.03 % | 0.28 % |
+| sms-axonserver | 646.5 MiB | 768 MiB | 84.18 % | 0.59 % |
+
+Note: Axon Server sits at about 85-90 % of its 768 MiB cap in every sample so far (83.78 %, 85.52 %, 90.45 %, 84.18 %). This must be addressed before the CQRS work in M3 (raise `mem_limit` or lower the heap); which one is not decided. `mem_limit` and the heap were not changed here.
