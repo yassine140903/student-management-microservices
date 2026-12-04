@@ -11,3 +11,8 @@ export const integer: ValidatorFn = (control: AbstractControl): ValidationErrors
   const value: unknown = control.value;
   return typeof value === 'number' && !Number.isInteger(value) ? { integer: true } : null;
 };
+
+/** Optional text fields: an empty or blank input is sent as `null`. */
+export function emptyToNull(value: string): string | null {
+  return value.trim() ? value.trim() : null;
+}

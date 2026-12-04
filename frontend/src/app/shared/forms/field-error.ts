@@ -15,6 +15,12 @@ export function fieldError(control: AbstractControl): string {
   if (errors['max']) {
     return `Must be at most ${(errors['max'] as { max: number }).max}`;
   }
+  if (errors['maxlength']) {
+    return `At most ${(errors['maxlength'] as { requiredLength: number }).requiredLength} characters`;
+  }
+  if (errors['pattern']) {
+    return 'Invalid format';
+  }
   if (errors['email']) {
     return 'Enter a valid email address';
   }

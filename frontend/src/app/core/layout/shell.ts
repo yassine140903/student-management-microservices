@@ -38,14 +38,10 @@ export class Shell {
   );
 
   protected readonly links: readonly NavLink[] = [
-    { path: '/factures', label: 'Invoices', icon: 'receipt_long' },
-    { path: '/reglements', label: 'Payments', icon: 'payments' },
-    { path: '/produits', label: 'Products', icon: 'inventory_2' },
-    { path: '/categories-produits', label: 'Product categories', icon: 'category' },
-    { path: '/stocks', label: 'Stocks', icon: 'warehouse' },
-    { path: '/fournisseurs', label: 'Suppliers', icon: 'local_shipping' },
-    { path: '/secteurs-activite', label: 'Business sectors', icon: 'domain' },
-    { path: '/operateurs', label: 'Operators', icon: 'badge' },
+    { path: '/enrollments', label: 'Enrollments', icon: 'assignment' },
+    { path: '/students', label: 'Students', icon: 'school' },
+    { path: '/courses', label: 'Courses', icon: 'menu_book' },
+    { path: '/departments', label: 'Departments', icon: 'apartment' },
     { path: '/scenarios', label: 'Test scenarios', icon: 'science' },
   ];
 }

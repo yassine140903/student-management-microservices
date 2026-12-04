@@ -93,11 +93,11 @@ body {
   margin-bottom: 16px;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+/* One-line explanation under a section title. */
+.hint {
+  margin: 0 0 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
 }
 
 /* Banner shown when a page had to load with part of its data missing (a service was down). */

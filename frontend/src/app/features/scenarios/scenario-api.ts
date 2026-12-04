@@ -15,7 +15,7 @@ export interface CallResult {
 }
 
 /** Business services that can be reached through the gateway's `/svc/<name>/...` technical routes. */
-export type ServiceName = 'product-service' | 'supplier-service' | 'purchase-service';
+export type ServiceName = 'course-service' | 'student-service' | 'enrollment-service';
 
 export type ChaosMode = 'NONE' | 'LATENCY' | 'ERROR' | 'BAD_RESPONSE' | 'UNAVAILABLE';
 
@@ -94,52 +94,84 @@ export function resetChaos(service: ServiceName): Promise<CallResult> {
   return call('DELETE', svc(service, '/chaos'));
 }
 
-/** Forces a purchase-service circuit breaker back to CLOSED (Resilience4j actuator write operation). */
+/** Forces an enrollment-service circuit breaker back to CLOSED (Resilience4j actuator write operation). */
 export function closeCircuitBreaker(name: string): Promise<CallResult> {
-  return call('POST', svc('purchase-service', `/actuator/circuitbreakers/${name}`), {
+  return call('POST', svc('enrollment-service', `/actuator/circuitbreakers/${name}`), {
     updateState: 'CLOSE',
   });
 }
 
 export async function circuitBreakerState(name: string): Promise<string> {
-  const result = await call('GET', svc('purchase-service', '/actuator/circuitbreakers'));
+  const result = await call('GET', svc('enrollment-service', '/actuator/circuitbreakers'));
   const breakers = (result.json as { circuitBreakers?: Record<string, { state?: string }> } | null)
     ?.circuitBreakers;
   return breakers?.[name]?.state ?? (result.ok ? 'not used yet' : 'unknown');
 }
 
-export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+/** A student and a course to enroll: ids, and labels for the steps. */
+export interface Pair {
+  studentId: number;
+  courseId: number;
+  student: string;
+  course: string;
 }
 
-/** First product id, creating a demo product when the catalogue is empty. */
-export async function anyProductId(): Promise<number | null> {
-  const list = await call('GET', '/produits');
-  const products = Array.isArray(list.json) ? (list.json as { idProduit: number }[]) : [];
-  if (products.length) {
-    return products[0].idProduit;
+/**
+ * A student and a course with no ACTIVE enrollment between them, so creating one never hits the
+ * "already enrolled" 409. Call it while course-service and student-service are healthy.
+ */
+export async function freePair(): Promise<Pair | null> {
+  const [students, courses] = await Promise.all([
+    call('GET', '/students'),
+    call('GET', '/courses'),
+  ]);
+  const studentRows = Array.isArray(students.json)
+    ? (students.json as { idStudent: number; firstName: string; lastName: string }[])
+    : [];
+  const courseRows = Array.isArray(courses.json)
+    ? (courses.json as { idCourse: number; code: string }[])
+    : [];
+  for (const student of studentRows) {
+    const taken = await call('GET', `/enrollments?studentId=${student.idStudent}`);
+    const active = new Set(
+      (Array.isArray(taken.json) ? (taken.json as { courseId: number; status: string }[]) : [])
+        .filter((e) => e.status === 'ACTIVE')
+        .map((e) => e.courseId),
+    );
+    const course = courseRows.find((c) => !active.has(c.idCourse));
+    if (course) {
+      return {
+        studentId: student.idStudent,
+        courseId: course.idCourse,
+        student: `${student.firstName} ${student.lastName}`,
+        course: course.code,
+      };
+    }
   }
-  const created = await call('POST', '/produits', {
-    codeProduit: `SCN-${Date.now()}`,
-    libelleProduit: 'Scenario product',
-    prix: 25,
-  });
-  return (created.json as { idProduit?: number } | null)?.idProduit ?? null;
+  return null;
 }
 
-export function createInvoice(productId: number, quantity = 1): Promise<CallResult> {
-  return call('POST', '/facture/add-facture', {
-    dateCreationFacture: today(),
-    archivee: false,
-    detailsFacture: [{ qteCommandee: quantity, pourcentageRemise: 0, produit: { idProduit: productId } }],
-  });
+/** POST /enrollments: enrollment-service checks the student and the course through Feign. */
+export function createEnrollment(pair: Pair): Promise<CallResult> {
+  return call('POST', '/enrollments', { studentId: pair.studentId, courseId: pair.courseId });
 }
 
-/** Archives an invoice a scenario created, so scenario data does not pile up as active invoices. */
-export async function cancelInvoice(result: CallResult): Promise<void> {
-  const id = (result.json as { idFacture?: number } | null)?.idFacture;
-  if (id) {
-    await call('PUT', `/facture/cancel-facture/${id}`);
+/**
+ * Deletes an enrollment a scenario created, so scenario data does not pile up. A burst of creations
+ * and deletions can exceed the gateway's 5 requests per second on `/enrollments`: on 429 it waits for
+ * the limiter to refresh and tries again.
+ */
+export async function removeEnrollment(result: CallResult): Promise<void> {
+  const id = (result.json as { idEnrollment?: number } | null)?.idEnrollment;
+  if (!id) {
+    return;
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const deleted = await call('DELETE', `/enrollments/${id}`);
+    if (deleted.status !== 429) {
+      return;
+    }
+    await sleep(1100);
   }
 }
 

@@ -40,7 +40,13 @@ interface ServiceStatus {
   chaos: string | null;
 }
 
-const EMPTY_RUN: ScenarioRun = { running: false, steps: [], visuals: [], verdict: null, startedAt: 0 };
+const EMPTY_RUN: ScenarioRun = {
+  running: false,
+  steps: [],
+  visuals: [],
+  verdict: null,
+  startedAt: 0,
+};
 
 /**
  * Live demo page: runs every test scenario against the real system through the gateway and shows
@@ -142,14 +148,18 @@ const EMPTY_RUN: ScenarioRun = { running: false, steps: [], visuals: [], verdict
                 @case ('tiles') {
                   <div class="tiles">
                     @for (tile of visual.items; track $index) {
-                      <span class="tile" [class]="tile.tone" [matTooltip]="tile.label">{{ tile.label }}</span>
+                      <span class="tile" [class]="tile.tone" [matTooltip]="tile.label">{{
+                        tile.label
+                      }}</span>
                     }
                   </div>
                 }
                 @case ('timeline') {
                   <ol class="timeline">
                     @for (item of visual.items; track $index) {
-                      <li [class]="item.tone"><time>{{ item.at }}</time> {{ item.label }}</li>
+                      <li [class]="item.tone">
+                        <time>{{ item.at }}</time> {{ item.label }}
+                      </li>
                     }
                   </ol>
                 }
@@ -404,11 +414,11 @@ export default class Scenarios implements OnInit {
   private readonly host = window.location.hostname;
   protected readonly links = [
     { label: 'Eureka', url: `http://${this.host}:8761` },
-    { label: 'Grafana', url: `http://${this.host}:3000/d/achat-microservices/achat-microservices` },
+    { label: 'Grafana', url: `http://${this.host}:3000/d/sms-microservices/sms-microservices` },
     { label: 'Zipkin', url: `http://${this.host}:9411` },
     { label: 'Prometheus', url: `http://${this.host}:9090/targets` },
     { label: 'Axon Server', url: `http://${this.host}:8024` },
-    { label: 'Swagger (purchase)', url: `http://${this.host}:8083/swagger-ui/index.html` },
+    { label: 'Swagger (enrollment)', url: `http://${this.host}:8083/swagger-ui/index.html` },
   ];
 
   constructor() {
@@ -456,7 +466,11 @@ export default class Scenarios implements OnInit {
     }
     this.patch(id, (r) => {
       const tones = r.steps.map((s) => s.tone);
-      const verdict: Tone = tones.includes('fail') ? 'fail' : tones.includes('warn') ? 'warn' : 'ok';
+      const verdict: Tone = tones.includes('fail')
+        ? 'fail'
+        : tones.includes('warn')
+          ? 'warn'
+          : 'ok';
       return { ...r, running: false, verdict };
     });
   }
@@ -466,14 +480,14 @@ export default class Scenarios implements OnInit {
   }
 
   protected async resetAll(): Promise<void> {
-    const services: ServiceName[] = ['product-service', 'supplier-service', 'purchase-service'];
-    // supplier-service has two instances behind the load balancer: reset both.
-    await Promise.all([...services, 'supplier-service' as const].map((s) => resetChaos(s)));
-    await Promise.all(['productClient', 'supplierClient'].map((cb) => closeCircuitBreaker(cb)));
+    const services: ServiceName[] = ['course-service', 'student-service', 'enrollment-service'];
+    // student-service has two instances behind the load balancer: reset both.
+    await Promise.all([...services, 'student-service' as const].map((s) => resetChaos(s)));
+    await Promise.all(['courseClient', 'studentClient'].map((cb) => closeCircuitBreaker(cb)));
   }
 
   private async pollStatus(): Promise<void> {
-    const services: ServiceName[] = ['product-service', 'supplier-service', 'purchase-service'];
+    const services: ServiceName[] = ['course-service', 'student-service', 'enrollment-service'];
     while (!this.destroyed()) {
       const gateway = await call('GET', '/actuator/health', undefined, 3000);
       const results = await Promise.all(
@@ -497,16 +511,21 @@ export default class Scenarios implements OnInit {
         }),
       );
       this.statuses.set([
-        { name: 'api-gateway', status: statusOf(gateway.json, gateway.status), instance: null, chaos: null },
+        {
+          name: 'api-gateway',
+          status: statusOf(gateway.json, gateway.status),
+          instance: null,
+          chaos: null,
+        },
         ...results,
       ]);
-      const [product, supplier] = await Promise.all([
-        circuitBreakerState('productClient'),
-        circuitBreakerState('supplierClient'),
+      const [course, student] = await Promise.all([
+        circuitBreakerState('courseClient'),
+        circuitBreakerState('studentClient'),
       ]);
       this.breakers.set([
-        { name: 'productClient', state: product },
-        { name: 'supplierClient', state: supplier },
+        { name: 'courseClient', state: course },
+        { name: 'studentClient', state: student },
       ]);
       await sleep(2000);
     }

@@ -1,8 +1,8 @@
-# Achat – Frontend
+# Student Management – Frontend
 
-Angular web UI for the Achat purchasing API (`../backend`). It covers invoices,
-payments, products, product categories, stocks, suppliers, business sectors and
-operators.
+Angular web UI for the student management microservices (`../backend`). It covers
+enrollments, students, courses and departments, plus a page that runs the 12
+resilience test scenarios.
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.26
 and uses standalone components, signals, Reactive Forms and Angular Material.
@@ -63,19 +63,16 @@ src/app/
     services/          one typed service per backend resource + NotificationService
   shared/
     components/        data table, loader, error message, empty state, async state,
-                       page header, date-range statistic card
+                       page header
     dialogs/           confirmation dialog + ConfirmService
     forms/             validators mirroring the backend (notBlank, integer), error messages
     utils/             date helpers (yyyy-MM-dd for the API)
   features/
-    factures/          invoices: list, recovery rate, create, detail, cancel, assign operator
-    reglements/        payments: list, filter by invoice, revenue, detail, delete
-    produits/          products: CRUD + stock assignment
-    categories-produits/  product categories: CRUD
-    stocks/            stocks: CRUD
-    fournisseurs/      suppliers: CRUD + assign business sectors + their invoices
-    secteurs-activite/ business sectors: CRUD
-    operateurs/        operators: CRUD
+    enrollments/       enrollments (enrollment-service): CRUD, details from both other services
+    students/          students (student-service): CRUD, filter by department, their enrollments
+    courses/           courses (course-service): CRUD, filter by credits, enrolled students
+    departments/       departments (student-service): CRUD, their students
+    scenarios/         the 12 test scenarios with a live service status bar
     not-found/         404 page
 ```
 
@@ -84,19 +81,16 @@ Each feature folder has a `*.routes.ts` file with `''` (list), `new` (create),
 
 ## What each screen can do
 
-| Screen             | List | Detail | Create | Edit | Delete | Extras                                   |
-| ------------------ | :--: | :----: | :----: | :--: | :----: | ---------------------------------------- |
-| Invoices           | ✓    | ✓      | ✓      | –    | cancel | recovery rate, lines, payments, assign operator |
-| Payments           | ✓    | ✓      | –      | –    | ✓      | filter by invoice, revenue over a period |
-| Products           | ✓    | ✓      | ✓      | ✓    | ✓      | assign a stock                           |
-| Product categories | ✓    | ✓      | ✓      | ✓    | ✓      |                                          |
-| Stocks             | ✓    | ✓      | ✓      | ✓    | ✓      | "below minimum" flag                     |
-| Suppliers          | ✓    | ✓      | ✓      | ✓    | ✓      | assign business sectors, invoices list   |
-| Business sectors   | ✓    | ✓      | ✓      | ✓    | ✓      |                                          |
-| Operators          | ✓    | ✓      | ✓      | ✓    | ✓      |                                          |
+| Screen      | List | Detail | Create | Edit | Delete | Extras                                                      |
+| ----------- | :--: | :----: | :----: | :--: | :----: | ----------------------------------------------------------- |
+| Enrollments | ✓    | ✓      | ✓      | ✓    | ✓      | filter by status, student, course; "degraded" banner        |
+| Students    | ✓    | ✓      | ✓      | ✓    | ✓      | filter by department; enrollments of the student            |
+| Courses     | ✓    | ✓      | ✓      | ✓    | ✓      | filter by credits; students enrolled in the course          |
+| Departments | ✓    | ✓      | ✓      | ✓    | ✓      | students of the department (delete refused while not empty) |
 
-Missing actions (–) are not exposed by the backend; see "Known API limitations"
-in the backend README.
+Every list also has a text search over all its columns. The "degraded" banner
+appears when enrollment-service could not reach student-service or
+course-service: enrollments are still listed, without the names.
 
 ## Building
 
