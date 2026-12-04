@@ -4,7 +4,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <!--
-        Build aggregator only: `mvnw verify` here builds and tests every microservice.
+        Build aggregator only: `mvnw verify` here builds and tests every microservice,
+        after sms-platform, the library shared by the three business services.
         Each service keeps its own parent (spring-boot-starter-parent), versions and
         Maven wrapper, so it can still be built on its own from its folder.
     -->
@@ -15,6 +16,7 @@
     <name>student-management-microservices</name>
 
     <modules>
+        <module>sms-platform</module>
         <module>config-server</module>
         <module>discovery-server</module>
         <module>api-gateway</module>

@@ -44,7 +44,9 @@ services:
 
   course-service:
     restart: unless-stopped
-    build: ./course-service
+    build:
+      context: .
+      dockerfile: course-service/Dockerfile
     hostname: course-1
     ports:
       - "8081:8081"
@@ -76,7 +78,9 @@ services:
 
   student-service:
     restart: unless-stopped
-    build: ./student-service
+    build:
+      context: .
+      dockerfile: student-service/Dockerfile
     hostname: student-1
     ports:
       - "8082:8082"
@@ -107,7 +111,9 @@ services:
   # registered in Eureka under the same name. Gateway (lb://) and Feign spread calls over both.
   student-service-2:
     restart: unless-stopped
-    build: ./student-service
+    build:
+      context: .
+      dockerfile: student-service/Dockerfile
     hostname: student-2
     environment:
       CONFIG_SERVER_URI: http://config-server:8888
@@ -130,7 +136,9 @@ services:
 
   enrollment-service:
     restart: unless-stopped
-    build: ./enrollment-service
+    build:
+      context: .
+      dockerfile: enrollment-service/Dockerfile
     hostname: enrollment-1
     ports:
       - "8083:8083"
