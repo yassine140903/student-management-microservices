@@ -41,12 +41,12 @@ service `UP` and both circuit breakers `CLOSED`.
 | **Config Server** | http://localhost:8888/enrollment-service/default | `backend/config-server/`, shared config in `backend/config-repo/*.yml` |
 | **Eureka** | http://localhost:8761 | `backend/discovery-server/` |
 | **API Gateway** | Every app call goes through `:8080` (frontend `/api` → gateway) | `backend/api-gateway/`, routes in `config-repo/api-gateway.yml` (`lb://...`) |
-| **REST API** | Swagger UI on 8081 / 8082 / 8083; scenario 1 | `@RestController` classes in each service's `*/controllers/` package; errors as RFC 7807 in `web/ApiExceptionHandler.java` |
+| **REST API** | Swagger UI on 8081 / 8082 / 8083; scenario 1 | `@RestController` classes in each service's `*/controllers/` package; errors as RFC 7807 in `backend/sms-platform/.../web/ApiExceptionHandler.java` (shared library) |
 | **Feign (synchronous calls)** | Scenario 2 | `enrollment-service/.../integration/` (`StudentClient`, `CourseClient` = `@FeignClient`); used by `enrollment/services/EnrollmentService.java` |
 | **Load balancer** | Scenario 3 (bars split over student-1 / student-2); Eureka shows 2 instances | `lb://` in `config-repo/api-gateway.yml`; `@FeignClient(name = "student-service")`; Spring Cloud LoadBalancer comes with the Eureka client (no Ribbon: removed from Spring Cloud in 2020); second instance `student-service-2` in `backend/compose.yaml` |
 | **Resilience4j Retry / CircuitBreaker / fallback** | Scenarios 5–10; status bar shows breaker states | `ResilientStudentClient`, `ResilientCourseClient` (`@Retry`, `@CircuitBreaker`, `fallbackMethod`); values in `config-repo/enrollment-service.yml`; tests in `enrollment-service/src/test/.../ResilienceTest.java` |
 | **RateLimiter** | Scenario 4 (5 green, 7 red) | `api-gateway/.../ratelimit/GatewayRateLimitFilter.java`; values in `config-repo/api-gateway.yml` |
-| **The 5 failure types** | Scenarios 5–9 | Failure switches: `*/platform/chaos/` (`ChaosFilter`, `ChaosController`) |
+| **The 5 failure types** | Scenarios 5–9 | Failure switches: `backend/sms-platform/.../platform/chaos/` (`ChaosFilter`, `ChaosController`), one library used by the three services |
 | **Recovery after a failure** | Scenario 11 (crash → back on its own), scenario 9 (database) | `restart: unless-stopped` in `compose.yaml`; short Eureka timings in `config-repo/application.yml` and `discovery-server` |
 | **Micrometer / Prometheus** | Prometheus targets; `http://localhost:8081/actuator/prometheus` | `micrometer-registry-prometheus` in every service `pom.xml`; actuator exposure in `config-repo/application.yml`; scrape config `backend/observability/prometheus.yml` |
 | **Grafana** | Dashboard "Student management microservices" (HTTP rate, latency, status codes, circuit breaker) | `backend/observability/grafana/` (provisioned datasource + dashboard JSON) |
@@ -81,5 +81,6 @@ service `UP` and both circuit breakers `CLOSED`.
 | Load-balancing bars show one instance only | `docker compose ps student-service-2`; wait ~15 s after it starts (Eureka refresh) |
 | Circuit breaker stays OPEN | Reset button (forces CLOSED) |
 | Scenario 4 shows fewer than 5 green | Another tab is calling `/courses` at the same time; run it again |
+| Scenario 4 shows more than 5 green (e.g. 9 / 3) | The gateway has just started and is still slow: the 12 calls spread over two 1-second windows. Run it again (seen 2026-12-04 right after `up --build`: 9 / 3, then 5 / 7) |
 | Scenario 12 (CQRS) fails, course-service logs `no connection to AxonServer` | The current `axoniq/axonserver` image runs unregistered for 12 hours, then stops. Run `docker compose restart axon-server` before the demo (and if the stack has been up for hours) |
 | PC slow, swapping | See `docs/MEMORY.md`: close what the demo does not need, or `docker compose stop student-service-2` outside scenario 3 |

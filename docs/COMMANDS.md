@@ -10,13 +10,14 @@ All commands are PowerShell, run from the repository root unless a `cd` says oth
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 cd backend
-.\mvnw.cmd verify                       # builds and tests the six services (H2 in memory, no Docker needed)
-.\mvnw.cmd -pl enrollment-service verify  # one service only
+.\mvnw.cmd verify                       # builds the shared sms-platform library, then tests the six services (H2 in memory, no Docker needed)
+.\mvnw.cmd -pl enrollment-service -am verify  # one service only (-am also builds the sms-platform library it uses)
 cd ..
 
 cd frontend
 npm ci                                  # install dependencies (first time)
-npm test -- --watch=false               # unit tests (Vitest)
+npm test -- --watch=false               # unit and screen tests (Vitest)
+npm run test:coverage                   # same tests with coverage: frontend/coverage/frontend/index.html
 npm run build                           # production build
 cd ..
 ```

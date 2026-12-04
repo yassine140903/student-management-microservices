@@ -590,25 +590,36 @@ Pour construire l'interface et executer ses tests, depuis `frontend/` :
 ```powershell
 npm ci
 npm run build
-npm test
+npm test                 # 72 tests (Vitest)
+npm run test:coverage    # memes tests avec la couverture (frontend/coverage/frontend/index.html)
 ```
 
+Les tests du frontend remplacent le backend par une fausse API en memoire
+(`frontend/src/testing/fake-api.ts`) : ils ouvrent les vrais ecrans (listes,
+filtres, details, formulaires, suppression avec confirmation, erreurs) et
+executent les 12 scenarios de test, pannes comprises.
+
 Pour compiler et tester les microservices, Java 21 est necessaire. Depuis
-`backend/`, cette commande construit et teste les six microservices :
+`backend/`, cette commande construit la bibliotheque partagee `sms-platform`,
+puis teste les six microservices (179 tests) :
 
 ```powershell
 .\mvnw.cmd verify
 ```
 
-Chaque microservice garde son propre `pom.xml` et wrapper Maven : la meme
-commande fonctionne aussi depuis son dossier (par exemple
-`backend/enrollment-service/`). Les tests de demarrage des services metier
+`sms-platform` regroupe le code commun aux trois services metier : interrupteurs
+de pannes (`/chaos`), `/lb/whoami`, en-tete `X-Instance-Id` et gestion des
+erreurs RFC 7807. Chaque microservice garde son propre `pom.xml` et wrapper
+Maven ; pour construire un service seul depuis son dossier, installez d'abord
+la bibliotheque une fois : `.\mvnw.cmd -pl sms-platform install` (depuis
+`backend/`). Les images Docker la construisent elles-memes (contexte de build
+`backend/`). Les tests de demarrage des services metier
 utilisent le profil `test` (base H2 en memoire, sans config-server, Eureka,
 Zipkin ni Axon Server) : ils ne necessitent ni MySQL ni Docker. Les tests
 couvrent les controleurs (`@WebMvcTest`), les services (avec et sans Mockito),
 les mappers, l'agregat CQRS (`AggregateTestFixture` d'Axon), la projection, la
 resilience des appels Feign (retry, fallback, circuit breaker, nom de service
-errone) et le seeder des inscriptions.
+errone), les seeders de donnees de demo et la bibliotheque `sms-platform`.
 
 ## Qualite : CI et SonarQube
 
@@ -658,22 +669,24 @@ reconstruction en Student Management. Avec la periode "previous version" de
 SonarQube, le nouveau code est tout ce qui a change depuis la derniere analyse
 de la version precedente : le quality gate juge donc toute la reconstruction.
 
-Derniere analyse (4 decembre 2026, stack arretee, `.\scripts\sonar-local.ps1 -Offline`) :
+Derniere analyse (4 decembre 2026, stack arretee, `.\scripts\sonar-local.ps1 -SkipBuild`
+apres `.\mvnw.cmd ... verify` avec JaCoCo et `npm run test:coverage`) :
 
 | Mesure | Resultat |
 |---|---|
-| Bugs, vulnerabilites, code smells, security hotspots | 0 |
+| Bugs, vulnerabilites, code smells, security hotspots, problemes acceptes | 0 |
 | Notes fiabilite / securite / maintenabilite | A / A / A |
-| Lignes de code | 7 580 |
-| Couverture (tout le code) | 46,5 % |
-| Duplication (tout le code) | 7,2 % |
-| Quality gate "Sonar way" | **echoue** : couverture du nouveau code 58,6 % (minimum 80 %) ; duplication du nouveau code 1,4 % et nouveaux problemes 0 sont OK |
+| Lignes de code | 7 051 |
+| Couverture (tout le code, backend JaCoCo + frontend lcov) | 96,2 % |
+| Duplication (tout le code) | 0,0 % (0 bloc) |
+| Quality gate "Sonar way" | **passe** : couverture du nouveau code 96,6 % (minimum 80 %), duplication du nouveau code 0,0 %, nouveaux problemes 0 |
 
-La couverture du frontend n'est pas importee (pas de rapport lcov, il faudrait
-ajouter un module de couverture a Vitest) : ses lignes comptent comme non
-couvertes. La duplication vient surtout du code plateforme copie dans chaque
-service (chaos, `LbController`, gestion des erreurs), chaque service etant un
-projet autonome.
+La couverture du frontend est importee depuis
+`frontend/coverage/frontend/lcov-sonar.info`, ecrit par `npm run test:coverage`
+(le script `frontend/scripts/lcov-for-sonar.mjs` reecrit les chemins depuis la
+racine du depot). Le code plateforme commun aux services est dans la
+bibliotheque `backend/sms-platform` au lieu d'etre copie dans chaque service :
+la duplication est donc nulle.
 
 ## Fonctionner sans internet
 
@@ -690,7 +703,7 @@ cd backend
 docker compose build                              # construit toutes les images
 docker compose --profile sonar pull sonarqube     # image SonarQube
 docker pull sonarsource/sonar-scanner-cli         # image du scanner
-cd ..rontend; npm ci; cd ..
+cd ..\frontend; npm ci; cd ..
 ```
 
 Ensuite, sans internet :
