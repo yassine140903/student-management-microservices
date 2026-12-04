@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:coverage": "ng test --watch=false --coverage --coverage-include=\"src/app/**/*.ts\" --coverage-reporters=lcov --coverage-reporters=text-summary && node scripts/lcov-for-sonar.mjs"
   },
   "private": true,
   "packageManager": "npm@11.20.0",
@@ -28,6 +29,7 @@
     "@angular/build": "^21.2.26",
     "@angular/cli": "^21.2.26",
     "@angular/compiler-cli": "^21.2.0",
+    "@vitest/coverage-v8": "4.1.11",
     "jsdom": "^28.0.0",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",
