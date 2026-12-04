@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: product-service
+              uri: lb://product-service
+              predicates:
+                - Path=/produits/**,/stocks/**,/categories-produits/**
+            - id: supplier-service
+              uri: lb://supplier-service
+              predicates:
+                - Path=/fournisseurs/**,/secteurs-activite/**
+            - id: purchase-service
+              uri: lb://purchase-service
+              predicates:
+                - Path=/facture/**,/reglements/**,/operateurs/**

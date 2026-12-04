@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8080"]
+  - job_name: product-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["product-service:8081"]
+  - job_name: supplier-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["supplier-service:8082"]
+  - job_name: purchase-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["purchase-service:8083"]

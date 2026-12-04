@@ -1,143 +1,607 @@
-# student-management-microservices
+# Achat — guide complet
 
-Spring Cloud microservices version of a Student Management application: config server, service discovery,
-API gateway, three business services (one with CQRS on Axon Framework), resilience with Resilience4j,
-client-side load balancing, and observability with Micrometer / Prometheus / Grafana / Zipkin.
+Achat est une application de gestion des achats organisee en microservices
+Spring Boot. Elle comprend une interface Angular, une API gateway, trois
+services metier, MySQL, un serveur de configuration, Eureka et des outils
+d'observabilite. Ce guide explique l'architecture, le demarrage local et les
+tests fonctionnels et techniques.
 
-It is a port of a Spring Boot monolith ([`yassine140903/StudentManagement`](https://github.com/yassine140903/StudentManagement),
-branch `yassine`) and is built milestone by milestone (M0 scaffold to M8 packaging and demo).
+> **Stack de reference :** les commandes Docker Compose de ce guide demarrent
+> les microservices. L'ancien monolithe conserve dans `backend/src/` est
+> distinct et n'est pas lance par Compose.
 
-> **Status: M1 (platform).** `config-server`, `discovery-server` and `api-gateway` run and are tested; the three
-> business services are still empty modules (M2 to M4). Sections marked *(Mx)* are filled in when that milestone lands.
+## Sommaire
+
+- [Architecture](#architecture)
+- [Prerequis et demarrage](#prerequis-et-demarrage)
+- [Services et adresses](#services-et-adresses)
+- [Configurer les donnees de demonstration](#configurer-les-donnees-de-demonstration)
+- [Tester le demarrage](#tester-le-demarrage)
+- [Tester l'API avec Postman](#tester-lapi-avec-postman)
+- [Tester les fonctionnalites metier](#tester-les-fonctionnalites-metier)
+- [Tester le frontend](#tester-le-frontend)
+- [Tester Prometheus et Grafana](#tester-prometheus-et-grafana)
+- [Tester les traces avec Zipkin](#tester-les-traces-avec-zipkin)
+- [Tester CQRS et Axon](#tester-cqrs-et-axon)
+- [Tests automatises](#tests-automatises)
+- [Configuration](#configuration)
+- [Depannage](#depannage)
+- [Limites fonctionnelles](#limites-fonctionnelles)
+- [Securite et production](#securite-et-production)
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    Browser[Navigateur] -->|4200| UI[Frontend Angular / Nginx]
+    UI -->|/api/...| GW[API Gateway :8080]
+    GW --> PS[Product service :8081]
+    GW --> SS[Supplier service :8082]
+    GW --> PUR[Purchase service :8083]
+    PUR -->|Feign + Resilience4j| PS
+    PUR -->|Feign| SS
+    PS --> DB[(MySQL)]
+    SS --> DB
+    PUR --> DB
+    Services[Microservices] -->|inscription et decouverte| Eureka[Eureka :8761]
+    Services -->|configuration| Config[Config Server :8888]
+    Prom[Prometheus :9090] -->|scrape /actuator/prometheus| Services
+    Grafana[Grafana :3000] --> Prom
+    Services -->|traces| Zipkin[Zipkin :9411]
+    PS --> Axon[Axon Server :8024 / 8124]
 ```
-            Postman / Swagger
-                   |
-             api-gateway :8080 ---- Zipkin :9411
-                   |  (lb:// routes via Eureka)
-   +---------------+-----------------+
-student-service  course-service   enrollment-service
- :8081 (+:8091)   :8082 (CQRS)     :8083 --Feign--> student, course
-   |                |   ^             |
-student_db      course_db  Axon Server  enrollment_db
-                          :8024/:8124
-config-server :8888 (Git: config-repo/)      discovery-server :8761
-Prometheus :9090 -> Grafana :3000
-```
 
-A Mermaid diagram replaces this sketch in M8.
+Le navigateur utilise une seule origine, `http://localhost:4200`. Nginx
+transmet les appels `/api/...` a la gateway. La gateway retire ce prefixe,
+puis utilise les noms des services enregistres dans Eureka pour router :
 
-## Modules and ports
+| Prefixe API | Destination |
+| ----------- | ----------- |
+| `/produits`, `/stocks`, `/categories-produits` | `product-service` |
+| `/fournisseurs`, `/secteurs-activite` | `supplier-service` |
+| `/facture`, `/reglements`, `/operateurs` | `purchase-service` |
 
-| Module | Port | Role |
-|---|---|---|
-| `config-server` | 8888 | Centralized configuration from `config-repo/` (Git or local disk) |
-| `discovery-server` | 8761 | Eureka registry |
-| `api-gateway` | 8080 | Spring Cloud Gateway, `lb://` routes, correlation id |
-| `student-service` | 8081 (+8091) | Students and departments *(M2)* |
-| `course-service` | 8082 | Courses, CQRS with Axon Framework *(M3)* |
-| `enrollment-service` | 8083 | Enrollments, OpenFeign + Resilience4j *(M4, M5)* |
+`purchase-service` appelle les services produit et fournisseur au moyen de
+Feign. Les appels au service produit sont proteges par un retry et un
+circuit breaker Resilience4j. Chaque service met ses donnees dans sa propre
+base MySQL : `products_db`, `suppliers_db` ou `purchases_db`.
 
-Infrastructure (Docker Compose):
+## Prerequis et demarrage
 
-| Container | Port(s) | Profile |
-|---|---|---|
-| MySQL 8.4 (`student_db`, `course_db`, `enrollment_db`, one user each) | 3307 | `core` |
-| Axon Server | 8024 (dashboard), 8124 (gRPC) | `core` |
-| Zipkin | 9411 | `obs` |
-| Prometheus | 9090 | `obs` |
-| Grafana | 3000 | `obs` |
-
-## Tech stack
-
-Java 17 · Spring Boot 3.5.16 · Spring Cloud 2025.0.3 · Axon Framework 4.13.2 (`axon-bom` 4.13.3) ·
-Resilience4j 2.2.0 (managed by Spring Cloud) · springdoc-openapi 2.10.1 · MySQL 8.4 · Maven 3.9 (wrapper).
-
-## Running locally (Windows, PowerShell)
-
-Prerequisites: JDK 17 or newer, Docker Desktop (WSL2 backend).
+Installez Docker Desktop (avec Docker Compose), puis, depuis PowerShell, placez
+vous a la racine du depot et lancez :
 
 ```powershell
-Copy-Item .env.example .env      # then edit .env and set every password
-.\mvnw.cmd verify                 # build and test all modules
-docker compose --profile core up -d
-.\scripts\start-all.ps1           # starts core containers, then every built service in order
-.\scripts\stop-all.ps1 -Docker    # stops services and containers (data volumes are kept)
+Set-Location backend
+Copy-Item .env.example .env
+docker compose up --build -d
 ```
 
-To run only the platform (M1 needs no Docker):
+Si `.env` existe deja, ne le remplacez pas : verifiez plutot ses valeurs.
+La premiere construction des images et le premier demarrage peuvent prendre
+quelques minutes. Suivez ensuite l'etat des conteneurs :
 
 ```powershell
-.\mvnw.cmd verify
-.\scripts\start-all.ps1 -SkipDocker -Only config-server,discovery-server,api-gateway
+docker compose ps
+docker compose logs -f
 ```
 
-Eureka dashboard: <http://localhost:8761>. Gateway routes: <http://localhost:8080/actuator/gateway/routes>.
+Pour n'afficher que les journaux d'un service :
 
-Until the business services exist (M2 to M4) a request such as `curl.exe -i http://localhost:8080/api/students`
-answers **503 Service Unavailable**: the route matches, but Eureka has no `student-service` instance to send it to.
-This is expected. The response still carries an `X-Correlation-Id` header.
+```powershell
+docker compose logs -f purchase-service
+```
 
-Business services run on the host JVM with capped heaps; only infrastructure runs in Docker.
-The reasoning and the memory budget for a 16 GB machine are in [`docs/MEMORY.md`](docs/MEMORY.md).
-Every command used to build and verify each milestone is in [`docs/COMMANDS.md`](docs/COMMANDS.md).
+Arretez les conteneurs sans supprimer les donnees MySQL avec :
+
+```powershell
+docker compose down
+```
+
+Les donnees sont conservees dans le volume `mysql-data`. Pour repartir avec une
+base vide, `docker compose down -v` supprime les volumes et donc les donnees
+locales. **Cette operation est destructive** ; ne l'utilisez que si vous
+acceptez de perdre ces donnees. Le script `mysql/init/01-databases.sql` ne
+s'execute qu'a l'initialisation d'un volume MySQL vide.
+
+## Services et adresses
+
+| Composant | Adresse locale | Role |
+| --------- | -------------- | ---- |
+| Interface Angular | <http://localhost:4200> | Ecrans de gestion des achats |
+| API Gateway | <http://localhost:8080> | Point d'entree HTTP de l'API |
+| Product service | <http://localhost:8081> | Produits, stocks, categories |
+| Supplier service | <http://localhost:8082> | Fournisseurs, secteurs d'activite |
+| Purchase service | <http://localhost:8083> | Factures, reglements, operateurs |
+| Config Server | <http://localhost:8888> | Configuration chargee depuis `config-repo/` |
+| Eureka | <http://localhost:8761> | Registre et decouverte des microservices |
+| Prometheus | <http://localhost:9090> | Collecte et interrogation des metriques |
+| Grafana | <http://localhost:3000> | Tableaux de bord |
+| Zipkin | <http://localhost:9411> | Recherche des traces distribuees |
+| Axon Server | <http://localhost:8024> | Console des composants CQRS |
+| MySQL | `localhost:3306` | Bases de donnees metier |
+
+Les URL des services sont publiees pour faciliter les tests locaux. En
+utilisation normale, le frontend appelle la gateway, et non les services
+metier directement.
+
+## Configurer les donnees de demonstration
+
+Compose cree les trois bases et comptes applicatifs via
+[`mysql/init/01-databases.sql`](./mysql/init/01-databases.sql). Les mots de
+passe applicatifs et les ports internes sont definis dans `compose.yaml` et
+`config-repo/`. Ne confondez pas ces reglages avec ceux de l'ancien monolithe.
+
+Dans `.env`, les options utiles au stack Compose sont :
+
+| Variable | Valeur par defaut | Effet |
+| -------- | ----------------- | ----- |
+| `APP_SEED_ENABLED` | `false` sans fichier `.env` | Ajoute les exemples de donnees au demarrage si active |
+| `DB_ROOT_PASSWORD` | `change-me` | Mot de passe local du compte root MySQL |
+
+Le modele `.env.example` active les donnees d'exemple. Pour les desactiver,
+definissez `APP_SEED_ENABLED=false` avant le demarrage. Le chargement de ces
+donnees est reserve au profil de developpement. Les initialiseurs SQL MySQL
+ne sont, eux, pas rejoues sur un volume deja initialise.
+
+## Tester le demarrage
+
+### 1. Verifier que les services sont sains
+
+```powershell
+docker compose ps
+```
+
+Les conteneurs metier et leurs dependances doivent afficher `healthy` apres
+leur demarrage. Le frontend n'a pas de healthcheck Docker ; testez-le a
+l'etape [Frontend](#tester-le-frontend).
+
+Verifiez ensuite les endpoints Actuator :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/actuator/health
+Invoke-RestMethod http://localhost:8081/actuator/health
+Invoke-RestMethod http://localhost:8082/actuator/health
+Invoke-RestMethod http://localhost:8083/actuator/health
+```
+
+Chaque resultat doit contenir `"status": "UP"`. Pour tester individuellement
+le serveur de configuration et Eureka :
+
+```powershell
+Invoke-RestMethod http://localhost:8888/actuator/health
+Invoke-RestMethod http://localhost:8761/actuator/health
+```
+
+Ouvrez aussi <http://localhost:8761> : le tableau de bord Eureka doit lister
+les services enregistres, notamment `PRODUCT-SERVICE`, `SUPPLIER-SERVICE` et
+`PURCHASE-SERVICE`.
+
+### 2. Verifier la configuration distante
+
+Config Server sert les fichiers du dossier `config-repo/`. Par exemple :
+
+```powershell
+Invoke-RestMethod http://localhost:8888/purchase-service/default
+```
+
+La reponse JSON doit inclure la configuration de `purchase-service`. Les
+fichiers `application.yml` et `purchase-service.yml` centralisent notamment
+Eureka, Actuator, Feign et Resilience4j.
+
+## Tester l'API avec Postman
+
+Le depot fournit :
+
+- la collection [`postman/achat-api.postman_collection.json`](./postman/achat-api.postman_collection.json) ;
+- l'environnement exemple [`postman/achat-local.postman_environment.example.json`](./postman/achat-local.postman_environment.example.json).
+
+Dans Postman, importez les deux fichiers et selectionnez l'environnement
+**Achat - Local Dev (Example)**. Sa variable `baseUrl` doit etre
+`http://localhost:8080`. Les autres variables (`productId`, `supplierId`,
+`invoiceId`, etc.) sont des exemples : remplacez-les par des identifiants
+renvoyes par votre instance.
+
+Commencez par `Health` et `List products`, puis testez les autres requetes.
+Toutes les requetes de la collection passent par la gateway. Aucune
+authentification n'est requise dans cette configuration de developpement.
+
+## Tester les fonctionnalites metier
+
+### Produits, stocks et categories
+
+Ces ressources sont gerees par `product-service`. Testez leurs listes depuis
+la gateway :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/produits
+Invoke-RestMethod http://localhost:8080/stocks
+Invoke-RestMethod http://localhost:8080/categories-produits
+```
+
+Prenez un identifiant retourne, puis testez les details avec
+`GET /produits/{id}`, `GET /stocks/{id}` ou
+`GET /categories-produits/{id}`. La collection Postman contient aussi une
+creation de stock et une creation de produit. Pour tester une association
+produit-stock, utilisez `PUT /produits/{productId}/stock/{stockId}`.
+
+### Fournisseurs et secteurs d'activite
+
+Ces ressources sont gerees par `supplier-service` :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/fournisseurs
+Invoke-RestMethod http://localhost:8080/secteurs-activite
+```
+
+Utilisez un identifiant existant pour `GET /fournisseurs/{id}` ou pour
+l'association `PUT /fournisseurs/{supplierId}/secteurs-activite/{sectorId}`.
+La creation d'un fournisseur requiert aussi les details obligatoires indiques
+dans [Limites fonctionnelles](#limites-fonctionnelles).
+
+### Factures et appels entre microservices
+
+La creation d'une facture teste aussi l'appel de `purchase-service` vers
+`product-service`. Obtenez d'abord un identifiant reel depuis
+`GET http://localhost:8080/produits`, puis utilisez-le dans une nouvelle
+facture. Cet exemple cree une facture et une ligne ; ne l'envoyez qu'une fois
+si vous ne souhaitez pas creer plusieurs donnees :
+
+```powershell
+$product = (Invoke-RestMethod http://localhost:8080/produits |
+  Select-Object -First 1)
+$body = @{
+  dateCreationFacture = (Get-Date -Format 'yyyy-MM-dd')
+  archivee = $false
+  detailsFacture = @(
+    @{
+      qteCommandee = 1
+      pourcentageRemise = 0
+      produit = @{ idProduit = $product.idProduit }
+    }
+  )
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod -Method Post `
+  -Uri http://localhost:8080/facture/add-facture `
+  -ContentType 'application/json' `
+  -Body $body
+```
+
+La facture retournee doit contenir un identifiant et un montant calcule depuis
+le prix du produit. Testez ensuite :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/facture/retrieve-all-factures
+Invoke-RestMethod http://localhost:8080/facture/retrieve-facture/1
+```
+
+Remplacez `1` par l'identifiant de la facture creee. Les autres operations
+disponibles sont listees dans [Endpoints API](#endpoints-api).
+
+### Reglements et operateurs
+
+```powershell
+Invoke-RestMethod http://localhost:8080/reglements
+Invoke-RestMethod http://localhost:8080/operateurs
+```
+
+Utilisez l'identifiant d'une facture pour tester
+`GET /reglements/facture/{factureId}`. Les paiements de demonstration sont
+crees avec les factures si le seeder est active.
+
+### Endpoints API
+
+Tous les chemins ci-dessous sont relatifs a `http://localhost:8080`. Les
+services peuvent aussi etre testes directement sur leurs ports locaux
+(8081, 8082 et 8083).
+
+| Domaine | Endpoints |
+| ------- | --------- |
+| Stocks | `GET/POST /stocks`, `GET/PUT/DELETE /stocks/{id}` |
+| Produits | `GET/POST /produits`, `GET/PUT/DELETE /produits/{id}`, `PUT /produits/{id}/stock/{stockId}` |
+| Categories | `GET/POST /categories-produits`, `GET/PUT/DELETE /categories-produits/{id}` |
+| Fournisseurs | `GET/POST /fournisseurs`, `GET/PUT/DELETE /fournisseurs/{id}`, `PUT /fournisseurs/{id}/secteurs-activite/{secteurId}` |
+| Secteurs | `GET/POST /secteurs-activite`, `GET/PUT/DELETE /secteurs-activite/{id}` |
+| Operateurs | `GET/POST /operateurs`, `GET/PUT/DELETE /operateurs/{id}` |
+| Factures | `GET /facture/retrieve-all-factures`, `GET /facture/retrieve-facture/{id}`, `POST /facture/add-facture`, `PUT /facture/cancel-facture/{id}`, `GET /facture/getFactureByFournisseur/{supplierId}`, `PUT /facture/assignOperateurToFacture/{operatorId}/{invoiceId}`, `GET /facture/pourcentageRecouvrement/{startDate}/{endDate}` |
+| Reglements | `GET/POST /reglements`, `GET/PUT/DELETE /reglements/{id}`, `GET /reglements/facture/{factureId}`, `GET /reglements/revenue?startDate=yyyy-MM-dd&endDate=yyyy-MM-dd` |
+
+Swagger est disponible pour chaque API metier :
+
+- <http://localhost:8081/swagger-ui/index.html> — produits, stocks, categories ;
+- <http://localhost:8082/swagger-ui/index.html> — fournisseurs et secteurs ;
+- <http://localhost:8083/swagger-ui/index.html> — factures, reglements, operateurs.
+
+### Tester le retry et le circuit breaker
+
+Le circuit breaker `productClient`, configure dans
+[`config-repo/purchase-service.yml`](./config-repo/purchase-service.yml),
+compte les appels vers le service produit. Il s'ouvre apres au moins cinq
+appels observes si au moins 50 % echouent. Une fenetre glissante de dix appels
+est utilisee ; en etat ouvert, la duree d'attente est de dix secondes. Les
+erreurs `404` du produit sont ignorees par le calcul du taux d'echec.
+
+Pour une experience locale **uniquement** :
+
+1. Verifiez d'abord que le stack est sain et relevez un `idProduit` existant.
+2. Arretez temporairement le service produit :
+
+   ```powershell
+   docker compose stop product-service
+   ```
+
+3. Envoyez plusieurs fois (au moins cinq appels) une creation de facture avec
+   un identifiant de produit reel. L'appel doit echouer, car le produit est
+   indisponible ; la facture n'est pas enregistree si la lecture du produit
+   echoue.
+4. Consultez les metriques `resilience4j_circuitbreaker_*` dans Prometheus ou
+   le dashboard Grafana. Le nombre d'appels et le taux d'echec doivent changer ;
+   selon l'ordre des retries, plusieurs tentatives internes peuvent etre
+   comptabilisees pour une requete HTTP.
+5. Redemarrez le service et attendez son retour a l'etat `healthy` :
+
+   ```powershell
+   docker compose start product-service
+   docker compose ps
+   ```
+
+N'effectuez pas ce test sur un environnement partage ou de production. Les
+delais Feign, retries et transitions du breaker peuvent rendre les appels
+d'erreur plus longs que les appels normaux.
+
+## Tester le frontend
+
+Ouvrez <http://localhost:4200>. L'application doit afficher son ecran d'accueil
+et charger les factures depuis la gateway. Essayez ensuite les ecrans Produits,
+Stocks, Categories, Fournisseurs, Secteurs, Operateurs et Reglements. Verifiez
+qu'une liste s'affiche, ouvrez un detail, et essayez les formulaires/actions
+disponibles. Les fonctions non prises en charge par l'API sont signalees plus
+bas.
+
+Pour confirmer que Nginx relaie une requete a la gateway :
+
+```powershell
+Invoke-RestMethod http://localhost:4200/api/produits
+```
+
+Cette requete doit retourner les memes donnees que
+`http://localhost:8080/produits`. Si vous lancez Angular hors de Docker,
+depuis `frontend/` :
+
+```powershell
+npm ci
+npm start
+```
+
+Le serveur Angular ecoute par defaut sur le port 4200 et son proxy
+`proxy.conf.json` cible `http://localhost:8080`.
+
+## Tester Prometheus et Grafana
+
+Prometheus recupere les donnees de la gateway et de chaque service metier
+toutes les quinze secondes sur `/actuator/prometheus`. Verifiez les cibles ici :
+
+- <http://localhost:9090/targets> — `api-gateway`, `product-service`,
+  `supplier-service` et `purchase-service` doivent etre `UP` ;
+- <http://localhost:9090/graph> — console de requetes PromQL.
+
+Exemples de requetes PromQL a saisir dans Prometheus :
+
+```promql
+up
+```
+
+```promql
+sum by (job, uri, status) (http_server_requests_seconds_count)
+```
+
+```promql
+resilience4j_circuitbreaker_state
+```
+
+Les compteurs HTTP augmentent apres des appels API. Les metriques du circuit
+breaker ne sont creees qu'apres son utilisation, notamment avec le test
+d'indisponibilite ci-dessus.
+
+Grafana est provisionne avec Prometheus comme datasource et le tableau de bord
+**Achat microservices**. Ouvrez directement :
+<http://localhost:3000/d/achat-microservices/achat-microservices>. Si une page
+de connexion apparait, les valeurs locales par defaut de l'image Grafana sont
+`admin` / `admin` (Grafana peut demander de choisir un nouveau mot de passe).
+Le tableau de bord comporte :
+
+- le debit des requetes HTTP ;
+- la latence moyenne HTTP ;
+- le debit des reponses par code HTTP ;
+- les appels du circuit breaker ;
+- le taux d'echec et l'etat du circuit breaker.
+
+Si les graphiques sont vides, generez d'abord du trafic, attendez un cycle de
+scrape, puis verifiez que les cibles sont `UP` et que la datasource Prometheus
+est accessible.
+
+## Tester les traces avec Zipkin
+
+Le sampling de tracing est configure a `1.0` en developpement. Generez des
+requêtes via la gateway, par exemple :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/produits
+Invoke-RestMethod http://localhost:8080/fournisseurs
+Invoke-RestMethod http://localhost:8080/facture/retrieve-all-factures
+```
+
+Ouvrez ensuite <http://localhost:9411>, choisissez un service, une periode
+incluant les appels, puis cliquez sur **Find Traces**. Une trace de lecture de
+factures peut inclure des appels de `purchase-service` vers `product-service`
+pour enrichir les lignes de facture. La liste brute des services observes est
+accessible a <http://localhost:9411/api/v2/services>.
+
+## Tester CQRS et Axon
+
+Le service produit expose aussi une API CQRS de developpement sur le port 8081.
+Elle est distincte des routes metier REST et n'est pas routee par l'API gateway.
+Elle utilise Axon Server, disponible sur <http://localhost:8024>.
+
+Envoyez une commande de creation :
+
+```powershell
+$body = @{
+  codeProduit = 'CQRS-TEST-001'
+  libelleProduit = 'Produit de test CQRS'
+  prix = 10
+} | ConvertTo-Json
+
+$productId = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:8081/cqrs/produits `
+  -ContentType 'application/json' `
+  -Body $body
+
+$productId
+```
+
+La commande doit repondre `202 Accepted` avec l'identifiant du produit. La
+lecture de la projection est disponible a
+`GET http://localhost:8081/cqrs/produits/{productId}`. La projection etant
+eventuellement coherente, reessayez la lecture apres un court delai si
+l'evenement n'a pas encore ete traite. Cette commande ajoute une donnee de test.
+
+## Tests automatises
+
+Pour construire l'interface et executer ses tests, depuis `frontend/` :
+
+```powershell
+npm ci
+npm run build
+npm test
+```
+
+Pour compiler et tester les microservices, Java 21 est necessaire. Chaque
+microservice possede son propre `pom.xml` et wrapper Maven. Exemple pour
+`purchase-service`, depuis `backend/purchase-service/` :
+
+```powershell
+.\mvnw.cmd test
+```
+
+Pour les autres services, executez la meme commande depuis
+`backend/product-service/`, `backend/supplier-service/`,
+`backend/api-gateway/`, `backend/config-server/` ou
+`backend/discovery-server/`.
+
+Si la configuration de test de `purchase-service` tente de joindre MySQL sans
+base locale, le test de contexte global peut echouer. L'execution du seul test
+de regression du seeder ne necessite pas cette base :
+
+```powershell
+.\mvnw.cmd "-Dtest=PurchaseDataSeederTest" test
+```
 
 ## Configuration
 
-Every service except `config-server` and `discovery-server` fetches its settings from `config-server` at startup
-(`spring.config.import: configserver:...`, not optional, so start `config-server` first). The files live in
-[`config-repo/`](config-repo): `application.yml` is shared by all clients, `<service-name>.yml` is specific to one.
+Les principaux fichiers de configuration sont :
 
-`config-server` has two backends:
+| Fichier | Contenu |
+| ------- | ------- |
+| `compose.yaml` | Images, ports, variables, volumes et ordre de demarrage |
+| `config-repo/application.yml` | Eureka, Actuator et tracing partages |
+| `config-repo/api-gateway.yml` | Routes HTTP de la gateway |
+| `config-repo/product-service.yml` | Port et base produit |
+| `config-repo/supplier-service.yml` | Port et base fournisseur |
+| `config-repo/purchase-service.yml` | Port, base, Feign, retry et circuit breaker |
+| `observability/prometheus.yml` | Cibles scrutees par Prometheus |
+| `observability/grafana/provisioning/` | Datasource et fournisseur de dashboards |
+| `observability/grafana/dashboards/` | Definition du dashboard Achat |
+| `mysql/init/01-databases.sql` | Bases et comptes MySQL initiaux |
 
-| Backend | How to start | Use it for |
-|---|---|---|
-| `native` | `.\scripts\start-all.ps1` (default) | Everyday development: reads `config-repo/` from disk, so an edit is served immediately, with no commit, and it works offline. |
-| Git | `.\scripts\start-all.ps1 -ConfigSource git` | The demo: clones the repository and serves the committed files, as in the course TP. |
+Le depot contient aussi un ancien monolithe Spring Boot dans `backend/src/`.
+Ses variables `SERVER_PORT=8089`, `DB_URL`, `DB_USERNAME` et `DB_PASSWORD`
+concernent ce mode legacy seulement. Le frontend microservices et l'environnement
+Postman utilisent la gateway en `8080`. Ne demarrez pas simultanement les deux
+applications sur les memes ports.
 
-The Git backend reads these environment variables (set them in the same PowerShell session before starting):
+## Depannage
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `CONFIG_GIT_URI` | `https://github.com/yassine140903/student-management-microservices.git` | Repository to clone. A local path such as `file:///C:/path/to/repo` also works. |
-| `CONFIG_GIT_LABEL` | `main` | Branch, tag or commit to serve. Only committed files are visible. |
-| `CONFIG_GIT_USERNAME` | empty | GitHub username, needed because the repository is private. Put it in `.env`. |
-| `CONFIG_GIT_PASSWORD` | empty | A fine-grained personal access token limited to this repository with read-only *Contents* permission. Put it in `.env`, never in a committed file. |
-
-Without a token, the Git backend fails on the GitHub URI with `Authentication is required but no CredentialsProvider
-has been registered` and the config server does not become healthy. A `file://` URI needs no token.
-Values in `.env` override variables set in the session, because `start-all.ps1` loads `.env` last.
-
-Other variables: `CONFIG_SERVER_URL` (where clients find the config server, default `http://localhost:8888`) and
-`EUREKA_URL` (default `http://localhost:8761/eureka/`).
-
-**Changing configuration while services run.** The gateway exposes `POST /actuator/refresh`:
+### Le frontend ne repond pas
 
 ```powershell
-curl.exe -s -X POST http://localhost:8080/actuator/refresh
+docker compose ps
+docker compose logs frontend api-gateway
+Invoke-RestMethod http://localhost:8080/actuator/health
 ```
 
-It re-reads the config and rebuilds the routes without a restart; check the result at `/actuator/gateway/routes`.
-Settings that are read once at startup (for example `server.port`) need a restart of that service:
-`.\scripts\stop-all.ps1 -Only api-gateway` then `.\scripts\start-all.ps1 -SkipDocker -Only api-gateway`.
-With the Git backend, commit the change first. There is no Spring Cloud Bus: each service is refreshed separately.
+Attendez que la gateway et les microservices soient sains. Depuis le navigateur,
+`http://localhost:4200/api/produits` permet de distinguer un probleme de proxy
+d'un probleme de service.
 
-**Eureka timings are tuned for development.** Instances renew their lease every 5 s and expire after 15 s, the server
-evicts every 5 s, and self-preservation is off. The run scripts force-kill processes, which never deregister, so a
-dead instance has to disappear quickly. Do not copy these values to production.
+### La gateway retourne 503 ou une route ne fonctionne pas
 
-## Design decisions
+Verifiez que les trois services metier sont `healthy` et inscrits dans Eureka.
+Consultez `docker compose logs discovery-server api-gateway product-service
+supplier-service purchase-service`. La gateway utilise les noms de services
+Eureka, pas les adresses `localhost` a l'interieur des conteneurs.
 
-*(Expanded in M8.)*
+### `purchase-service` ne demarre pas avec les donnees de demonstration
 
-- **Database per service** is one MySQL container with one schema and one user per service; each user can
-  only access its own schema.
-- **Department lives in student-service**, no separate service.
-- **CQRS on course-service**, events in Axon Server, read model in MySQL.
-- **Load balancing is Spring Cloud LoadBalancer**, not Ribbon, which was removed from Spring Cloud in 2020.0.
+Consultez ses journaux :
 
-## Deviations from the course TPs
+```powershell
+docker compose logs --tail 200 purchase-service
+```
 
-*(Filled in as milestones land: Ribbon → Spring Cloud LoadBalancer, CQRS projection with `@EventHandler`, ...)*
+Le seeder d'achat utilise les codes produit pour associer les lignes de facture.
+Si les anciennes donnees contiennent des codes en doublon, il choisit
+deterministement l'identifiant le plus petit et consigne un avertissement.
+Des donnees de reference absentes (produit/fournisseur) ou une base
+inaccessible empechent toujours le seed de s'executer correctement. Pour
+demarrer sans inserer les donnees de demonstration, mettez
+`APP_SEED_ENABLED=false` dans `.env`, puis redemarrez le service.
+
+### Prometheus cible un service `DOWN`
+
+Confirmez que le service cible fonctionne, puis ouvrez
+`http://localhost:9090/targets`. Depuis un conteneur, les noms cibles sont
+`api-gateway`, `product-service`, `supplier-service` et `purchase-service`.
+L'endpoint attendu est `/actuator/prometheus`.
+
+### Port deja utilise
+
+Si Docker ne peut pas publier un port, identifiez le processus qui l'utilise ou
+modifiez le mapping correspondant dans `compose.yaml`. Les ports principaux
+sont 3306, 4200, 8080-8083, 8761, 8888, 9090, 9411 et 3000.
+
+### Connexion MySQL refusee
+
+Les bases et comptes sont crees lors de la premiere initialisation du volume.
+Modifier `01-databases.sql` ne modifie pas un volume deja initialise. Verifiez
+les journaux `docker compose logs mysql` et les identifiants applicatifs dans
+`compose.yaml`. Ne supprimez pas le volume avant d'avoir sauvegarde les donnees
+que vous souhaitez conserver.
+
+## Limites fonctionnelles
+
+- Les paiements ne peuvent pas etre crees ou modifies via l'API : la facture
+  associee est obligatoire mais ignoree en JSON. L'interface permet de les
+  consulter et de les supprimer.
+- Une facture peut etre creee et annulee (archivee), mais n'a pas d'endpoint de
+  modification ou de suppression.
+- L'endpoint `GET /facture/retrieve-facture/{id}` peut repondre `200` avec un
+  corps vide lorsqu'aucune facture ne porte cet identifiant.
+- La categorie d'un produit ne peut pas etre definie par l'API actuelle ; son
+  champ de categorie est ignore en JSON. L'association a un stock est disponible.
+- La creation d'un fournisseur exige `detailFournisseur.adresse` et
+  `detailFournisseur.matricule`. A la mise a jour, omettre `detailFournisseur`
+  conserve les details existants.
+- Le mot de passe d'un operateur est requis a la creation comme a la mise a
+  jour, mais n'est jamais retourne.
+
+## Securite et production
+
+Ce stack est destine au developpement local. L'API est ouverte dans le profil
+de developpement, les ports de bases et consoles sont publies, les mots de
+passe fournis sont des exemples, et Axon Server est en mode developpeur. Ne
+deployez pas cette configuration telle quelle en production. Utilisez des
+secrets geres, des comptes a privileges minimaux, une authentification et une
+configuration reseau adaptee ; desactivez les donnees de demonstration et
+validez les endpoints Actuator que vous exposez.
