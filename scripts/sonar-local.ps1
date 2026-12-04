@@ -8,7 +8,7 @@
 #   3. Put the token in backend/.env (git-ignored):   SONAR_TOKEN=squ_...
 #
 # Then, from the repository root (SonarQube running, JAVA_HOME set):
-#   .\scripts\sonar-local.ps1              # build + tests + coverage, then analysis
+#   .\scripts\sonar-local.ps1              # build + tests + coverage (backend and frontend), then analysis
 #   .\scripts\sonar-local.ps1 -SkipBuild   # analysis only, reuses the last build (faster)
 #   .\scripts\sonar-local.ps1 -Offline     # Maven in offline mode (uses ~/.m2 only)
 # Result: http://localhost:9000/dashboard?id=yassine140903_student-management-microservices
@@ -43,7 +43,7 @@ try {
 if ($status -ne 'UP') { throw "SonarQube is not ready yet (status $status). Wait a minute and run again." }
 
 if (-not $SkipBuild) {
-    Write-Host '1/2 Build, tests and JaCoCo coverage of the six services...'
+    Write-Host '1/3 Build, tests and JaCoCo coverage of the backend modules...'
     $mvnArgs = @('-B')
     if ($Offline) { $mvnArgs += '-o' }
     $mvnArgs += @('org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent', 'verify', 'org.jacoco:jacoco-maven-plugin:0.8.13:report')
@@ -52,11 +52,17 @@ if (-not $SkipBuild) {
         & .\mvnw.cmd @mvnArgs
         if ($LASTEXITCODE -ne 0) { throw "Maven build failed ($LASTEXITCODE)" }
     } finally { Pop-Location }
+    Write-Host '2/3 Frontend tests with coverage (frontend/coverage)...'
+    Push-Location (Join-Path $root 'frontend')
+    try {
+        npm run test:coverage
+        if ($LASTEXITCODE -ne 0) { throw "Frontend tests failed ($LASTEXITCODE)" }
+    } finally { Pop-Location }
 } else {
-    Write-Host '1/2 Skipped: reusing the last build (backend/*/target).'
+    Write-Host '1-2/3 Skipped: reusing the last build (backend/*/target, frontend/coverage).'
 }
 
-Write-Host '2/2 SonarScanner (Docker) -> http://localhost:9000 ...'
+Write-Host '3/3 SonarScanner (Docker) -> http://localhost:9000 ...'
 # The whole demo stack + SonarQube already fill most of Docker's memory; an uncapped scanner
 # (Java + the Node.js process of the TypeScript analysis) took the Docker engine down once.
 $demoRunning = docker ps --filter 'name=backend-api-gateway' --format '{{.Names}}'
