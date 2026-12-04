@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  OnInit,
   computed,
   inject,
   signal,
@@ -390,7 +391,7 @@ const EMPTY_RUN: ScenarioRun = { running: false, steps: [], visuals: [], verdict
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class Scenarios {
+export default class Scenarios implements OnInit {
   protected readonly scenarios = SCENARIOS;
   private readonly runs = signal<Record<string, ScenarioRun>>({});
   private readonly stopFlags = new Set<string>();
@@ -415,6 +416,9 @@ export default class Scenarios {
       this.destroyed.set(true);
       this.scenarios.forEach((s) => this.stopFlags.add(s.id));
     });
+  }
+
+  ngOnInit(): void {
     void this.pollStatus();
   }
 

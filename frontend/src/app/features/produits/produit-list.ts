@@ -98,7 +98,7 @@ export default class ProduitList {
   protected readonly filters = computed((): TableFilter<ProduitRow>[] => {
     const categories = [
       ...new Set((this.state().data ?? []).map((p) => p.categorieLabel).filter((c) => c !== null)),
-    ].sort();
+    ].sort((a, b) => a.localeCompare(b));
     return [
       {
         key: 'categorie',
