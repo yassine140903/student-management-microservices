@@ -1,0 +1,6 @@
+[
+  { "name": "Informatique", "location": "Bloc A", "phone": "71 000 101", "head": "Pr. Karim Haddad" },
+  { "name": "Mathematiques", "location": "Bloc B", "phone": "71 000 102", "head": "Pr. Leila Mansouri" },
+  { "name": "Physique", "location": "Bloc C", "phone": "71 000 103", "head": "Pr. Hichem Jaziri" },
+  { "name": "Genie electrique", "location": "Bloc D", "phone": "71 000 104", "head": "Pr. Rim Ayari" }
+]
