@@ -1,11 +1,13 @@
-CREATE DATABASE IF NOT EXISTS products_db;
-CREATE DATABASE IF NOT EXISTS suppliers_db;
-CREATE DATABASE IF NOT EXISTS purchases_db;
+-- One schema and one user per business service (database per service).
+-- Dev-only passwords: local demo stack, never a real deployment.
+CREATE DATABASE IF NOT EXISTS courses_db;
+CREATE DATABASE IF NOT EXISTS students_db;
+CREATE DATABASE IF NOT EXISTS enrollments_db;
 
-CREATE USER IF NOT EXISTS 'product_user'@'%' IDENTIFIED BY 'product_pass';
-CREATE USER IF NOT EXISTS 'supplier_user'@'%' IDENTIFIED BY 'supplier_pass';
-CREATE USER IF NOT EXISTS 'purchase_user'@'%' IDENTIFIED BY 'purchase_pass';
+CREATE USER IF NOT EXISTS 'course_svc'@'%' IDENTIFIED BY 'course_pass';
+CREATE USER IF NOT EXISTS 'student_svc'@'%' IDENTIFIED BY 'student_pass';
+CREATE USER IF NOT EXISTS 'enrollment_svc'@'%' IDENTIFIED BY 'enrollment_pass';
 
-GRANT ALL PRIVILEGES ON products_db.* TO 'product_user'@'%';
-GRANT ALL PRIVILEGES ON suppliers_db.* TO 'supplier_user'@'%';
-GRANT ALL PRIVILEGES ON purchases_db.* TO 'purchase_user'@'%';
+GRANT ALL PRIVILEGES ON courses_db.* TO 'course_svc'@'%';
+GRANT ALL PRIVILEGES ON students_db.* TO 'student_svc'@'%';
+GRANT ALL PRIVILEGES ON enrollments_db.* TO 'enrollment_svc'@'%';

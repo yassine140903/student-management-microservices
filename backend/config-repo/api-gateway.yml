@@ -7,40 +7,40 @@ spring:
       server:
         webmvc:
           routes:
-            - id: product-service
-              uri: lb://product-service
+            - id: course-service
+              uri: lb://course-service
               predicates:
-                - Path=/produits/**,/stocks/**,/categories-produits/**,/cqrs/**
-            - id: supplier-service
-              uri: lb://supplier-service
+                - Path=/courses/**,/cqrs/**
+            - id: student-service
+              uri: lb://student-service
               predicates:
-                - Path=/fournisseurs/**,/secteurs-activite/**
-            - id: purchase-service
-              uri: lb://purchase-service
+                - Path=/students/**,/departments/**
+            - id: enrollment-service
+              uri: lb://enrollment-service
               predicates:
-                - Path=/facture/**,/reglements/**,/operateurs/**
+                - Path=/enrollments/**
             # Technical routes for the scenario page: /svc/<service>/... reaches the service's
             # actuator, /chaos and /lb endpoints (prefix stripped), load-balanced like any route.
-            - id: product-service-ops
-              uri: lb://product-service
+            - id: course-service-ops
+              uri: lb://course-service
               predicates:
-                - Path=/svc/product-service/**
+                - Path=/svc/course-service/**
               filters:
                 - StripPrefix=2
-            - id: supplier-service-ops
-              uri: lb://supplier-service
+            - id: student-service-ops
+              uri: lb://student-service
               predicates:
-                - Path=/svc/supplier-service/**
+                - Path=/svc/student-service/**
               filters:
                 - StripPrefix=2
-            - id: purchase-service-ops
-              uri: lb://purchase-service
+            - id: enrollment-service-ops
+              uri: lb://enrollment-service
               predicates:
-                - Path=/svc/purchase-service/**
+                - Path=/svc/enrollment-service/**
               filters:
                 - StripPrefix=2
 
-# One Resilience4j RateLimiter per resource (api-produits, api-facture, ...), created on first use
+# One Resilience4j RateLimiter per resource (api-students, api-courses, ...), created on first use
 # with this default config: 5 calls per second, a call over the limit is refused at once (429).
 resilience4j:
   ratelimiter:

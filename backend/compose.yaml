@@ -42,19 +42,19 @@ services:
       timeout: 5s
       retries: 20
 
-  product-service:
+  course-service:
     restart: unless-stopped
-    build: ./product-service
-    hostname: product-1
+    build: ./course-service
+    hostname: course-1
     ports:
       - "8081:8081"
     environment:
       CONFIG_SERVER_URI: http://config-server:8888
-      INSTANCE_NAME: product-1
+      INSTANCE_NAME: course-1
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
-      DB_URL: jdbc:mysql://mysql:3306/products_db?serverTimezone=UTC
-      DB_USERNAME: product_user
-      DB_PASSWORD: product_pass
+      DB_URL: jdbc:mysql://mysql:3306/courses_db?serverTimezone=UTC
+      DB_USERNAME: course_svc
+      DB_PASSWORD: course_pass
       JPA_DDL_AUTO: update
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       AXON_SERVER: axon-server:8124
@@ -74,19 +74,19 @@ services:
       timeout: 5s
       retries: 30
 
-  supplier-service:
+  student-service:
     restart: unless-stopped
-    build: ./supplier-service
-    hostname: supplier-1
+    build: ./student-service
+    hostname: student-1
     ports:
       - "8082:8082"
     environment:
       CONFIG_SERVER_URI: http://config-server:8888
-      INSTANCE_NAME: supplier-1
+      INSTANCE_NAME: student-1
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
-      DB_URL: jdbc:mysql://mysql:3306/suppliers_db?serverTimezone=UTC
-      DB_USERNAME: supplier_user
-      DB_PASSWORD: supplier_pass
+      DB_URL: jdbc:mysql://mysql:3306/students_db?serverTimezone=UTC
+      DB_USERNAME: student_svc
+      DB_PASSWORD: student_pass
       JPA_DDL_AUTO: update
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -103,24 +103,24 @@ services:
       timeout: 5s
       retries: 30
 
-  # Second instance of supplier-service, for the load-balancing demo: no host port, same DB,
+  # Second instance of student-service, for the load-balancing demo: no host port, same DB,
   # registered in Eureka under the same name. Gateway (lb://) and Feign spread calls over both.
-  supplier-service-2:
+  student-service-2:
     restart: unless-stopped
-    build: ./supplier-service
-    hostname: supplier-2
+    build: ./student-service
+    hostname: student-2
     environment:
       CONFIG_SERVER_URI: http://config-server:8888
-      INSTANCE_NAME: supplier-2
+      INSTANCE_NAME: student-2
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
-      DB_URL: jdbc:mysql://mysql:3306/suppliers_db?serverTimezone=UTC
-      DB_USERNAME: supplier_user
-      DB_PASSWORD: supplier_pass
+      DB_URL: jdbc:mysql://mysql:3306/students_db?serverTimezone=UTC
+      DB_USERNAME: student_svc
+      DB_PASSWORD: student_pass
       JPA_DDL_AUTO: update
       APP_SEED_ENABLED: "false"
       ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
-      supplier-service:
+      student-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
@@ -128,19 +128,19 @@ services:
       timeout: 5s
       retries: 30
 
-  purchase-service:
+  enrollment-service:
     restart: unless-stopped
-    build: ./purchase-service
-    hostname: purchase-1
+    build: ./enrollment-service
+    hostname: enrollment-1
     ports:
       - "8083:8083"
     environment:
       CONFIG_SERVER_URI: http://config-server:8888
-      INSTANCE_NAME: purchase-1
+      INSTANCE_NAME: enrollment-1
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
-      DB_URL: jdbc:mysql://mysql:3306/purchases_db?serverTimezone=UTC
-      DB_USERNAME: purchase_user
-      DB_PASSWORD: purchase_pass
+      DB_URL: jdbc:mysql://mysql:3306/enrollments_db?serverTimezone=UTC
+      DB_USERNAME: enrollment_svc
+      DB_PASSWORD: enrollment_pass
       JPA_DDL_AUTO: update
       APP_SEED_ENABLED: ${APP_SEED_ENABLED:-false}
       ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -151,9 +151,9 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
-      product-service:
+      course-service:
         condition: service_healthy
-      supplier-service:
+      student-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
@@ -175,11 +175,11 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
-      product-service:
+      course-service:
         condition: service_healthy
-      supplier-service:
+      student-service:
         condition: service_healthy
-      purchase-service:
+      enrollment-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
@@ -209,7 +209,7 @@ services:
       AXONIQ_AXONSERVER_HOSTNAME: axon-server
       AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
       # Recent images no longer create the "default" context by themselves: without this,
-      # product-service gets "default: not found in any replication group" and /cqrs fails.
+      # course-service gets "default: not found in any replication group" and /cqrs fails.
       AXONIQ_AXONSERVER_STANDALONE: "true"
     ports:
       - "8024:8024"
@@ -243,7 +243,7 @@ services:
       prometheus:
         condition: service_started
 
-  # Local SonarQube, fallback for SonarCloud. Not started by default (profile "sonar"):
+  # Local SonarQube (the quality tool; SonarCloud is not used). Not started by default (profile "sonar"):
   #   docker compose --profile sonar up -d sonarqube   -> http://localhost:9000 (admin / admin)
   # then run scripts/sonar-local.ps1 from the repository root.
   sonarqube:

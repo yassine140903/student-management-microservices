@@ -6,15 +6,15 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["api-gateway:8080"]
-  - job_name: product-service
+  - job_name: course-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["product-service:8081"]
-  - job_name: supplier-service
+      - targets: ["course-service:8081"]
+  - job_name: student-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["supplier-service:8082", "supplier-service-2:8082"]
-  - job_name: purchase-service
+      - targets: ["student-service:8082", "student-service-2:8082"]
+  - job_name: enrollment-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["purchase-service:8083"]
+      - targets: ["enrollment-service:8083"]

@@ -22,7 +22,7 @@ spring:
 
 # Failure injection (/chaos endpoints) used by the demo scenarios. Local development only:
 # set CHAOS_ENABLED=false anywhere else.
-achat:
+sms:
   chaos:
     enabled: ${CHAOS_ENABLED:true}
 
