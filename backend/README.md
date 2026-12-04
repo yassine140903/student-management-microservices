@@ -19,7 +19,11 @@ tests fonctionnels et techniques.
 - [Tester Prometheus et Grafana](#tester-prometheus-et-grafana)
 - [Tester les traces avec Zipkin](#tester-les-traces-avec-zipkin)
 - [Tester CQRS et Axon](#tester-cqrs-et-axon)
+- [Page des scenarios de test](#page-des-scenarios-de-test)
+- [Resilience et reprise apres panne](#resilience-et-reprise-apres-panne)
+- [Repartition de charge](#repartition-de-charge)
 - [Tests automatises](#tests-automatises)
+- [Qualite : CI et SonarQube](#qualite--ci-et-sonarqube)
 - [Configuration](#configuration)
 - [Depannage](#depannage)
 - [Limites fonctionnelles](#limites-fonctionnelles)
@@ -33,9 +37,12 @@ flowchart LR
     UI -->|/api/...| GW[API Gateway :8080]
     GW --> PS[Product service :8081]
     GW --> SS[Supplier service :8082]
+    GW --> SS2[Supplier service, instance 2]
     GW --> PUR[Purchase service :8083]
     PUR -->|Feign + Resilience4j| PS
-    PUR -->|Feign| SS
+    PUR -->|Feign + Resilience4j| SS
+    PUR -->|Feign + Resilience4j| SS2
+    SS2 --> DB
     PS --> DB[(MySQL)]
     SS --> DB
     PUR --> DB
@@ -58,8 +65,10 @@ puis utilise les noms des services enregistres dans Eureka pour router :
 | `/facture`, `/reglements`, `/operateurs` | `purchase-service` |
 
 `purchase-service` appelle les services produit et fournisseur au moyen de
-Feign. Les appels au service produit sont proteges par un retry et un
-circuit breaker Resilience4j. Chaque service met ses donnees dans sa propre
+Feign. Ces appels sont proteges par un retry et un circuit breaker
+Resilience4j, et la gateway limite le debit (RateLimiter, 5 requetes par
+seconde et par ressource). `supplier-service` tourne en deux instances pour
+montrer la repartition de charge. Chaque service met ses donnees dans sa propre
 base MySQL : `products_db`, `suppliers_db` ou `purchases_db`.
 
 ## Prerequis et demarrage
@@ -108,6 +117,8 @@ s'execute qu'a l'initialisation d'un volume MySQL vide.
 | API Gateway | <http://localhost:8080> | Point d'entree HTTP de l'API |
 | Product service | <http://localhost:8081> | Produits, stocks, categories |
 | Supplier service | <http://localhost:8082> | Fournisseurs, secteurs d'activite |
+| Supplier service, instance 2 | (pas de port publie) | Deuxieme instance, meme base, pour la repartition de charge |
+| Page des scenarios | <http://localhost:4200/scenarios> | Execute les scenarios de test avec resultats visuels |
 | Purchase service | <http://localhost:8083> | Factures, reglements, operateurs |
 | Config Server | <http://localhost:8888> | Configuration chargee depuis `config-repo/` |
 | Eureka | <http://localhost:8761> | Registre et decouverte des microservices |
@@ -115,7 +126,7 @@ s'execute qu'a l'initialisation d'un volume MySQL vide.
 | Grafana | <http://localhost:3000> | Tableaux de bord |
 | Zipkin | <http://localhost:9411> | Recherche des traces distribuees |
 | Axon Server | <http://localhost:8024> | Console des composants CQRS |
-| MySQL | `localhost:3306` | Bases de donnees metier |
+| MySQL | `localhost:3307` | Bases de donnees metier (port hote 3307, configurable par `MYSQL_HOST_PORT` ; 3306 est souvent pris par un MySQL local) |
 
 Les URL des services sont publiees pour faciliter les tests locaux. En
 utilisation normale, le frontend appelle la gateway, et non les services
@@ -311,9 +322,9 @@ Swagger est disponible pour chaque API metier :
 
 ### Tester le retry et le circuit breaker
 
-Le circuit breaker `productClient`, configure dans
+Les circuit breakers `productClient` et `supplierClient`, configures dans
 [`config-repo/purchase-service.yml`](./config-repo/purchase-service.yml),
-compte les appels vers le service produit. Il s'ouvre apres au moins cinq
+comptent les appels vers les services produit et fournisseur. Il s'ouvre apres au moins cinq
 appels observes si au moins 50 % echouent. Une fenetre glissante de dix appels
 est utilisee ; en etat ouvert, la duree d'attente est de dix secondes. Les
 erreurs `404` du produit sont ignorees par le calcul du taux d'echec.
@@ -352,7 +363,10 @@ Ouvrez <http://localhost:4200>. L'application doit afficher son ecran d'accueil
 et charger les factures depuis la gateway. Essayez ensuite les ecrans Produits,
 Stocks, Categories, Fournisseurs, Secteurs, Operateurs et Reglements. Verifiez
 qu'une liste s'affiche, ouvrez un detail, et essayez les formulaires/actions
-disponibles. Les fonctions non prises en charge par l'API sont signalees plus
+disponibles. Chaque liste a une zone de recherche (sur toutes les colonnes) ;
+des filtres sont proposes sur les factures (statut), les produits (categorie,
+stock), les fournisseurs (categorie) et les stocks (niveau par rapport au
+minimum). Les fonctions non prises en charge par l'API sont signalees plus
 bas.
 
 Pour confirmer que Nginx relaie une requete a la gateway :
@@ -436,9 +450,10 @@ accessible a <http://localhost:9411/api/v2/services>.
 
 ## Tester CQRS et Axon
 
-Le service produit expose aussi une API CQRS de developpement sur le port 8081.
-Elle est distincte des routes metier REST et n'est pas routee par l'API gateway.
-Elle utilise Axon Server, disponible sur <http://localhost:8024>.
+Le service produit expose aussi une API CQRS sous `/cqrs/produits`, distincte
+des routes metier REST. Elle est routee par la gateway (port 8080) et reste
+accessible directement sur le port 8081. Elle utilise Axon Server, disponible
+sur <http://localhost:8024>. Le scenario 12 de la page des scenarios l'execute.
 
 Envoyez une commande de creation :
 
@@ -463,6 +478,102 @@ lecture de la projection est disponible a
 eventuellement coherente, reessayez la lecture apres un court delai si
 l'evenement n'a pas encore ete traite. Cette commande ajoute une donnee de test.
 
+## Page des scenarios de test
+
+<http://localhost:4200/scenarios> (menu **Test scenarios**) execute chaque
+scenario contre le systeme reel, via la gateway, et affiche le resultat :
+etapes avec code HTTP et duree, graphiques et chronologies. Une barre d'etat en
+haut montre en continu l'etat de chaque service, des circuit breakers et des
+pannes simulees actives, avec des liens vers Eureka, Grafana, Zipkin,
+Prometheus, Axon Server et Swagger.
+
+| # | Scenario | Ce qu'il montre |
+| - | -------- | --------------- |
+| 1 | CRUD via la gateway | API REST : POST, GET, PUT, DELETE puis 404 |
+| 2 | Creation de facture | Appel synchrone Feign purchase -> product (prix reel) |
+| 3 | Repartition de charge | Appels repartis sur les deux instances supplier (gateway et Feign) |
+| 4 | RateLimiter | 12 requetes simultanees : 5 acceptees, 7 refusees en 429 |
+| 5 | Panne 1 : service indisponible | Retry, fallback 503 a la creation, lecture degradee |
+| 6 | Panne 2 : latence > 5 s | Timeout Feign de 5 s a chaque tentative, puis 503 (~15 s) |
+| 7 | Panne 3 : reponse incorrecte | JSON invalide detecte, fallback 503 |
+| 8 | Panne 4 : mauvaise configuration | Nom de service errone, echec rapide, puis correction |
+| 9 | Panne 5 : base de donnees arretee | Sante DOWN puis UP sans redemarrer le service |
+| 10 | Circuit breaker | CLOSED -> OPEN -> HALF_OPEN -> CLOSED |
+| 11 | Crash et reprise | Le service s'arrete (code 1) et Docker le relance seul |
+| 12 | CQRS | Commande -> evenement -> projection -> requete |
+
+Le bouton **Reset failures & breakers** desactive toutes les pannes simulees
+et referme les circuit breakers. Les scenarios 2, 8 et 10 creent des factures
+de test, aussitot annulees (archivees).
+
+Le navigateur ne peut pas arreter un conteneur : pour le scenario 9 (et, si
+vous le souhaitez, pour une vraie panne au scenario 5), la carte affiche les
+commandes a taper dans `backend/` pendant que la page observe le systeme.
+
+## Resilience et reprise apres panne
+
+**Appels entre services.** `purchase-service` appelle `product-service` et
+`supplier-service` avec Feign. Chaque appel passe par un Retry (3 tentatives,
+500 ms d'intervalle, uniquement pour les erreurs qu'une nouvelle tentative
+peut corriger : connexion refusee, timeout, 5xx) puis par un circuit breaker.
+Un `404` reste un `404` et n'est pas retente. Le timeout de lecture Feign est
+de 5 s.
+
+**Fallbacks honnetes.** Une creation de facture ne reussit jamais avec des
+donnees non verifiees : si le produit ou le fournisseur ne peut pas etre lu,
+la reponse est `503` avec un message clair. Une lecture se degrade : la liste
+des factures reste disponible, sans le detail des produits, avec
+`"degraded": true` (l'ecran de la facture affiche un bandeau).
+
+**RateLimiter.** La gateway applique un RateLimiter Resilience4j par ressource
+(`/produits`, `/facture`, ...) : 5 requetes par seconde, la suivante recoit
+`429 Too Many Requests` avec un corps RFC 7807 et l'en-tete `Retry-After`. Les
+appels Feign entre services ne passent pas par la gateway et ne sont donc pas
+limites.
+
+**Pannes simulees.** Chaque service metier expose `/chaos` (uniquement si
+`CHAOS_ENABLED` vaut `true`, valeur par defaut en local) :
+
+```powershell
+# Latence de 6 s sur product-service, via la gateway
+Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/product-service/chaos `
+  -ContentType 'application/json' -Body '{"mode":"LATENCY","delayMs":6000}'
+# Retour a la normale
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/product-service/chaos
+```
+
+Modes : `LATENCY`, `ERROR` (500), `BAD_RESPONSE` (JSON tronque),
+`UNAVAILABLE` (503) ; `"misroute": true` sur `purchase-service` lui fait
+appeler un nom de service errone. `POST /chaos/crash` arrete la JVM avec le
+code 1, comme un crash.
+
+**Reprise automatique.** Tous les conteneurs ont `restart: unless-stopped` :
+un service qui plante est relance par Docker, se reinscrit dans Eureka et la
+gateway le route de nouveau (intervalles Eureka et LoadBalancer reduits a
+quelques secondes en developpement). Si MySQL s'arrete, la sante des services
+passe a `DOWN` ; au retour de MySQL, le pool de connexions se reconnecte sans
+redemarrer le service. Etat des circuit breakers :
+`http://localhost:8083/actuator/circuitbreakers`.
+
+## Repartition de charge
+
+`supplier-service` tourne en deux instances (`supplier-1` et `supplier-2`,
+service `supplier-service-2` dans `compose.yaml`). Les deux s'inscrivent dans
+Eureka sous le meme nom. La gateway (`lb://supplier-service`) et les clients
+Feign (`@FeignClient(name = "supplier-service")`) choisissent une instance a
+chaque appel avec **Spring Cloud LoadBalancer** (round robin). Ribbon, utilise
+dans d'anciens TP, a ete retire de Spring Cloud en 2020 : ses proprietes
+`ribbon.*` n'ont plus d'effet.
+
+Chaque reponse des services metier porte l'en-tete `X-Instance-Id` :
+
+```powershell
+1..6 | ForEach-Object {
+  (Invoke-WebRequest http://localhost:8080/svc/supplier-service/lb/whoami).Headers['X-Instance-Id']
+}
+Invoke-RestMethod "http://localhost:8080/svc/purchase-service/lb/supplier-calls?n=10"
+```
+
 ## Tests automatises
 
 Pour construire l'interface et executer ses tests, depuis `frontend/` :
@@ -485,6 +596,27 @@ commande fonctionne aussi depuis son dossier (par exemple
 `backend/purchase-service/`). Les tests de demarrage des services metier
 utilisent le profil `test` (base H2 en memoire, sans config-server, Eureka,
 Zipkin ni Axon Server) : ils ne necessitent ni MySQL ni Docker.
+
+## Qualite : CI et SonarQube
+
+Le workflow GitHub Actions [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+construit et teste le backend (avec la couverture JaCoCo) et le frontend a
+chaque push et pull request, puis lance l'analyse SonarCloud si le secret
+`SONAR_TOKEN` est defini. La configuration d'analyse (Java + TypeScript) est
+dans [`sonar-project.properties`](../sonar-project.properties).
+
+Pour activer SonarCloud : connectez-vous a <https://sonarcloud.io> avec GitHub,
+importez le depot, desactivez l'analyse automatique (Administration > Analysis
+Method), puis ajoutez le token comme secret `SONAR_TOKEN` du depot GitHub.
+
+Solution de repli locale (SonarQube dans Docker, environ 2 Go de memoire en
+plus) :
+
+```powershell
+docker compose --profile sonar up -d sonarqube   # http://localhost:9000, admin / admin
+$env:SONAR_TOKEN = '<token cree dans SonarQube>'
+..\scripts\sonar-local.ps1
+```
 
 ## Configuration
 
@@ -551,7 +683,7 @@ L'endpoint attendu est `/actuator/prometheus`.
 
 Si Docker ne peut pas publier un port, identifiez le processus qui l'utilise ou
 modifiez le mapping correspondant dans `compose.yaml`. Les ports principaux
-sont 3306, 4200, 8080-8083, 8761, 8888, 9090, 9411 et 3000.
+sont 3307, 4200, 8080-8083, 8761, 8888, 9090, 9411 et 3000.
 
 ### Connexion MySQL refusee
 
@@ -586,4 +718,7 @@ passe fournis sont des exemples, et Axon Server est en mode developpeur. Ne
 deployez pas cette configuration telle quelle en production. Utilisez des
 secrets geres, des comptes a privileges minimaux, une authentification et une
 configuration reseau adaptee ; desactivez les donnees de demonstration et
-validez les endpoints Actuator que vous exposez.
+validez les endpoints Actuator que vous exposez. En particulier, les routes
+techniques `/svc/<service>/...` de la gateway exposent l'Actuator et les
+endpoints `/chaos` des services : definissez `CHAOS_ENABLED=false` et retirez
+ces routes hors developpement.

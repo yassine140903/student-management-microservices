@@ -1,0 +1,82 @@
+# Live demo guide
+
+How to run the validation on the PC, and where each concept lives in the code. During the
+validation the professor asks "show me X": each section below gives the screen to open and,
+for code questions, the folder to show (a tour of the repo is enough, not file by file).
+
+## 1. Before the demo (about 5 minutes)
+
+```powershell
+cd backend
+docker compose up -d            # whole stack (13 containers), already built
+docker compose restart axon-server   # restarts its 12-hour unregistered trial (see section 4)
+docker compose ps               # wait until the services show "healthy"
+```
+
+Open these tabs in the browser:
+
+| Tab | URL |
+|---|---|
+| App (frontend) | http://localhost:4200 |
+| Test scenarios | http://localhost:4200/scenarios |
+| Eureka | http://localhost:8761 |
+| Grafana dashboard | http://localhost:3000/d/achat-microservices/achat-microservices (admin / admin) |
+| Zipkin | http://localhost:9411 |
+| Prometheus targets | http://localhost:9090/targets |
+| Axon Server | http://localhost:8024 |
+| Swagger (one per service) | http://localhost:8081/swagger-ui/index.html, :8082, :8083 |
+| GitHub repo, Jira board, SonarCloud | (your links) |
+
+On the scenarios page, click **Reset failures & breakers** once: the status bar must show every
+service `UP` and both circuit breakers `CLOSED`.
+
+## 2. "Show me ..." — where it is
+
+| Asked | Show in the running system | Show in the code |
+|---|---|---|
+| **Architecture / microservices** | Eureka: 6 registered apps, SUPPLIER-SERVICE with 2 instances | `backend/`: one folder per service, each with its own `pom.xml`, `Dockerfile`, database |
+| **Config Server** | http://localhost:8888/purchase-service/default | `backend/config-server/`, shared config in `backend/config-repo/*.yml` |
+| **Eureka** | http://localhost:8761 | `backend/discovery-server/` |
+| **API Gateway** | Every app call goes through `:8080` (frontend `/api` → gateway) | `backend/api-gateway/`, routes in `config-repo/api-gateway.yml` (`lb://...`) |
+| **REST API** | Swagger UI on 8081 / 8082 / 8083; scenario 1 | `@RestController` classes in each service's `*/controllers/` package |
+| **Feign (synchronous calls)** | Scenario 2 | `purchase-service/.../integration/` (`ProductClient`, `SupplierClient` = `@FeignClient`) |
+| **Load balancer** | Scenario 3 (bars split over supplier-1 / supplier-2); Eureka shows 2 instances | `lb://` in `config-repo/api-gateway.yml`; `@FeignClient(name = "supplier-service")`; Spring Cloud LoadBalancer comes with the Eureka client (no Ribbon: removed from Spring Cloud in 2020); second instance `supplier-service-2` in `backend/compose.yaml` |
+| **Resilience4j Retry / CircuitBreaker / fallback** | Scenarios 5–10; status bar shows breaker states | `ResilientProductClient`, `ResilientSupplierClient` (`@Retry`, `@CircuitBreaker`, `fallbackMethod`); values in `config-repo/purchase-service.yml` |
+| **RateLimiter** | Scenario 4 (5 green, 7 red) | `api-gateway/.../ratelimit/GatewayRateLimitFilter.java`; values in `config-repo/api-gateway.yml` |
+| **The 5 failure types** | Scenarios 5–9 | Failure switches: `*/platform/chaos/` (`ChaosFilter`, `ChaosController`) |
+| **Recovery after a failure** | Scenario 11 (crash → back on its own), scenario 9 (database) | `restart: unless-stopped` in `compose.yaml`; short Eureka timings in `config-repo/application.yml` and `discovery-server` |
+| **Micrometer / Prometheus** | Prometheus targets; `http://localhost:8081/actuator/prometheus` | `micrometer-registry-prometheus` in every service `pom.xml`; actuator exposure in `config-repo/application.yml`; scrape config `backend/observability/prometheus.yml` |
+| **Grafana** | Dashboard "Achat microservices" (HTTP rate, latency, status codes, circuit breaker) | `backend/observability/grafana/` (provisioned datasource + dashboard JSON) |
+| **Zipkin tracing** | Create an invoice, then Zipkin → Find traces → `api-gateway` → one trace with gateway → purchase → product/supplier spans | `spring-boot-starter-zipkin` in the poms; sampling 1.0 in `config-repo/application.yml` |
+| **CQRS / Axon / the aggregate** | Scenario 12, then Axon Server :8024 → Search events | `product-service/.../cqrs/`: `model/ProductAggregate.java` (`@Aggregate`, `@CommandHandler`, `@EventSourcingHandler`), `model/ProductProjection.java` (`@EventHandler` + `@QueryHandler`), `commands/`, `events/`, `queries/`, `api/ProductCommandController.java` |
+| **One database per service** | `docker compose exec mysql mysql -uroot -p -e "show databases"` | `backend/mysql/init/01-databases.sql`: 3 schemas, 3 users |
+| **Frontend (excellence)** | http://localhost:4200: CRUD on every resource, search box and filters on every list | `frontend/src/app/features/` |
+| **Tests / scenario page (excellence)** | http://localhost:4200/scenarios | `frontend/src/app/features/scenarios/`; backend tests: `backend/*/src/test/` |
+| **SonarQube (excellence)** | SonarCloud project page (or http://localhost:9000) | `sonar-project.properties`, `.github/workflows/ci.yml` |
+| **Git** | GitHub repo: branches, PRs, commit history, Actions tab (CI) | `.github/workflows/ci.yml` |
+| **Jira** | Kanban board | tickets list in `docs/jira-tickets.csv` |
+
+## 3. Suggested order (10–15 minutes)
+
+1. Eureka (services registered, 2 supplier instances) → architecture in one sentence.
+2. Frontend: list invoices, search + filter, create a product, create an invoice.
+3. Scenarios page, in order: 1 CRUD, 2 Feign, 3 load balancing, 4 rate limiter.
+4. Failures: 5 unavailable, 6 latency (about 15 s, talk meanwhile), 7 bad response, 8 misconfiguration.
+5. 10 circuit breaker; while it waits, open Grafana → "Circuit breaker state" panel.
+6. 11 crash and recovery; while it restarts, show Eureka losing and regaining PRODUCT-SERVICE.
+7. 9 database down: type the two commands shown on the card.
+8. 12 CQRS → Axon Server events.
+9. Zipkin trace of an invoice creation; Prometheus targets; Swagger.
+10. Code tour (table above), GitHub, Jira, SonarCloud.
+
+## 4. If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| A service is not `UP` | `docker compose ps`, then `docker compose logs --tail 100 <service>`; `docker compose restart <service>` |
+| A failure switch stayed on | Scenarios page → **Reset failures & breakers** |
+| Load-balancing bars show one instance only | `docker compose ps supplier-service-2`; wait ~15 s after it starts (Eureka refresh) |
+| Circuit breaker stays OPEN | Reset button (forces CLOSED) |
+| Scenario 4 shows fewer than 5 green | Another tab is calling `/stocks` at the same time; run it again |
+| Scenario 12 (CQRS) fails, product-service logs `no connection to AxonServer` | The current `axoniq/axonserver` image runs unregistered for 12 hours, then stops. Run `docker compose restart axon-server` before the demo (and if the stack has been up for hours) |
+| PC slow, swapping | See `docs/MEMORY.md`: close what the demo does not need, or `docker compose stop supplier-service-2` outside scenario 3 |
