@@ -13,7 +13,7 @@ scrape_configs:
   - job_name: supplier-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["supplier-service:8082"]
+      - targets: ["supplier-service:8082", "supplier-service-2:8082"]
   - job_name: purchase-service
     metrics_path: /actuator/prometheus
     static_configs:
