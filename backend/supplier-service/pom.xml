@@ -121,6 +121,18 @@
 	<build>
 		<plugins>
 			<plugin>
+				<!-- Tests never read the config server, even when the Docker stack is running on 8888.
+				     (spring.cloud.config.enabled in application-test.properties comes too late to stop
+				     the spring.config.import of application.properties.) -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<systemPropertyVariables>
+						<spring.cloud.config.enabled>false</spring.cloud.config.enabled>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>

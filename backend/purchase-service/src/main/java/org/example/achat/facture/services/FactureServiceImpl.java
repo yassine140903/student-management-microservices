@@ -7,8 +7,9 @@ import org.example.achat.facture.dto.ProductResponse;
 import org.example.achat.facture.entities.DetailFacture;
 import org.example.achat.facture.entities.Facture;
 import org.example.achat.facture.repositories.FactureRepository;
+import org.example.achat.integration.ProductServiceUnavailableException;
 import org.example.achat.integration.ResilientProductClient;
-import org.example.achat.integration.SupplierClient;
+import org.example.achat.integration.ResilientSupplierClient;
 import org.example.achat.operateur.entities.Operateur;
 import org.example.achat.operateur.exceptions.OperateurNotFoundException;
 import org.example.achat.operateur.repositories.OperateurRepository;
@@ -28,14 +29,14 @@ public class FactureServiceImpl implements IFactureService {
 	private final FactureRepository factureRepository;
 	private final OperateurRepository operateurRepository;
 	private final ResilientProductClient productClient;
-	private final SupplierClient supplierClient;
+	private final ResilientSupplierClient supplierClient;
 	private final ReglementServiceImpl reglementService;
 
 	public FactureServiceImpl(
 			FactureRepository factureRepository,
 			OperateurRepository operateurRepository,
 			ResilientProductClient productClient,
-			SupplierClient supplierClient,
+			ResilientSupplierClient supplierClient,
 			ReglementServiceImpl reglementService) {
 		this.factureRepository = factureRepository;
 		this.operateurRepository = operateurRepository;
@@ -129,12 +130,23 @@ public class FactureServiceImpl implements IFactureService {
 		return totalRevenue / totalInvoices * 100;
 	}
 
+	/**
+	 * Adds product data to each invoice line. Reads degrade instead of failing: if product-service
+	 * cannot answer (after retries / with the circuit open), the invoice is still returned, without
+	 * product details and with {@code degraded = true}. Creating an invoice never degrades: it needs
+	 * the real product price, so it fails with 503 instead.
+	 */
 	private Facture enrichProductDetails(Facture facture) {
 		Set<DetailFacture> details = facture.getDetailsFacture();
 		if (details != null) {
 			for (DetailFacture detail : details) {
 				if (detail.getProduitId() != null) {
-					detail.setProduit(productClient.getProduct(detail.getProduitId()));
+					try {
+						detail.setProduit(productClient.getProduct(detail.getProduitId()));
+					} catch (ProductServiceUnavailableException e) {
+						detail.setProduit(null);
+						facture.setDegraded(true);
+					}
 				}
 			}
 		}

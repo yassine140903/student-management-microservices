@@ -10,7 +10,7 @@ spring:
             - id: product-service
               uri: lb://product-service
               predicates:
-                - Path=/produits/**,/stocks/**,/categories-produits/**
+                - Path=/produits/**,/stocks/**,/categories-produits/**,/cqrs/**
             - id: supplier-service
               uri: lb://supplier-service
               predicates:
@@ -19,3 +19,39 @@ spring:
               uri: lb://purchase-service
               predicates:
                 - Path=/facture/**,/reglements/**,/operateurs/**
+            # Technical routes for the scenario page: /svc/<service>/... reaches the service's
+            # actuator, /chaos and /lb endpoints (prefix stripped), load-balanced like any route.
+            - id: product-service-ops
+              uri: lb://product-service
+              predicates:
+                - Path=/svc/product-service/**
+              filters:
+                - StripPrefix=2
+            - id: supplier-service-ops
+              uri: lb://supplier-service
+              predicates:
+                - Path=/svc/supplier-service/**
+              filters:
+                - StripPrefix=2
+            - id: purchase-service-ops
+              uri: lb://purchase-service
+              predicates:
+                - Path=/svc/purchase-service/**
+              filters:
+                - StripPrefix=2
+
+# One Resilience4j RateLimiter per resource (api-produits, api-facture, ...), created on first use
+# with this default config: 5 calls per second, a call over the limit is refused at once (429).
+resilience4j:
+  ratelimiter:
+    configs:
+      default:
+        limit-for-period: 5
+        limit-refresh-period: 1s
+        timeout-duration: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,ratelimiters,ratelimiterevents

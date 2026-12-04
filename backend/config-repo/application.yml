@@ -1,9 +1,30 @@
+# Short Eureka / LoadBalancer intervals (dev only): a stopped, crashed or restarted instance
+# shows up in (or drops out of) routing within ~15 s instead of ~90 s with the defaults.
 eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
   instance:
     prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+spring:
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
+  # When the database is down, fail a request after 3 s instead of Hikari's default 30 s.
+  datasource:
+    hikari:
+      connection-timeout: 3000
+
+# Failure injection (/chaos endpoints) used by the demo scenarios. Local development only:
+# set CHAOS_ENABLED=false anywhere else.
+achat:
+  chaos:
+    enabled: ${CHAOS_ENABLED:true}
 
 management:
   endpoints:

@@ -9,7 +9,7 @@ import org.example.achat.facture.entities.DetailFacture;
 import org.example.achat.facture.entities.Facture;
 import org.example.achat.facture.repositories.FactureRepository;
 import org.example.achat.integration.ResilientProductClient;
-import org.example.achat.integration.SupplierClient;
+import org.example.achat.integration.ResilientSupplierClient;
 import org.example.achat.integration.SupplierResponse;
 import org.example.achat.operateur.entities.Operateur;
 import org.example.achat.operateur.repositories.OperateurRepository;
@@ -44,7 +44,7 @@ public class PurchaseDataSeeder implements ApplicationRunner {
 	private final OperateurRepository operatorRepository;
 	private final ReglementRepository paymentRepository;
 	private final ResilientProductClient productClient;
-	private final SupplierClient supplierClient;
+	private final ResilientSupplierClient supplierClient;
 	private final boolean enabled;
 
 	public PurchaseDataSeeder(
@@ -52,7 +52,7 @@ public class PurchaseDataSeeder implements ApplicationRunner {
 			OperateurRepository operatorRepository,
 			ReglementRepository paymentRepository,
 			ResilientProductClient productClient,
-			SupplierClient supplierClient,
+			ResilientSupplierClient supplierClient,
 			@Value("${app.seed.enabled:false}") boolean enabled) {
 		this.invoiceRepository = invoiceRepository;
 		this.operatorRepository = operatorRepository;

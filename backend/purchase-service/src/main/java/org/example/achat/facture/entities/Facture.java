@@ -37,6 +37,10 @@ public class Facture implements Serializable {
 	@OneToMany(mappedBy = "facture", cascade = CascadeType.ALL)
 	private Set<DetailFacture> detailsFacture;
 	private Long fournisseurId;
+
+	/** Not stored. True when product details could not be loaded (product-service unavailable). */
+	@Transient
+	private boolean degraded;
     @OneToMany(mappedBy="facture")
     @JsonIgnore
     private Set<Reglement> reglements;
