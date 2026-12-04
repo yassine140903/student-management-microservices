@@ -12,8 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,6 +65,18 @@ class ApiExceptionHandlerTest {
 	}
 
 	@Test
+	void databaseDownIs503() throws Exception {
+		for (String kind : new String[] { "no-connection", "no-transaction" }) {
+			mvc.perform(get("/fail/" + kind))
+					.andExpect(status().isServiceUnavailable())
+					.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+					.andExpect(jsonPath("$.title").value("Service Unavailable"))
+					.andExpect(jsonPath("$.detail").value("The database is temporarily unavailable. Try again in a moment."))
+					.andExpect(jsonPath("$.dependency").value("database"));
+		}
+	}
+
+	@Test
 	void otherSpringErrorsKeepTheirStatus() throws Exception {
 		mvc.perform(post("/fail/validate").contentType(MediaType.APPLICATION_JSON).content("not json"))
 				.andExpect(status().isBadRequest());
@@ -86,6 +100,9 @@ class ApiExceptionHandlerTest {
 				case "not-found" -> throw new ThingNotFound(7);
 				case "conflict" -> throw new ConflictException("Thing already exists") { };
 				case "bad-request" -> throw new BadRequestException("Unknown reference 3") { };
+				// What the connection pool and JPA throw while MySQL is down (seen in the course-service logs).
+				case "no-connection" -> throw new DataAccessResourceFailureException("Failed to obtain JDBC Connection");
+				case "no-transaction" -> throw new CannotCreateTransactionException("Could not open JPA EntityManager");
 				default -> {
 					return "ok";
 				}
