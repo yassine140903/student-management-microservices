@@ -1,0 +1,14 @@
+[
+  { "firstName": "Amina", "lastName": "Ben Ali", "email": "amina.benali@fst.test", "phone": "20 100 001", "dateOfBirth": "2002-03-14", "address": "Tunis", "department": "Informatique" },
+  { "firstName": "Youssef", "lastName": "Trabelsi", "email": "youssef.trabelsi@fst.test", "phone": "20 100 002", "dateOfBirth": "2001-11-02", "address": "Ariana", "department": "Informatique" },
+  { "firstName": "Salma", "lastName": "Gharbi", "email": "salma.gharbi@fst.test", "phone": "20 100 003", "dateOfBirth": "2002-07-21", "address": "Ben Arous", "department": "Informatique" },
+  { "firstName": "Mehdi", "lastName": "Chaabane", "email": "mehdi.chaabane@fst.test", "phone": "20 100 004", "dateOfBirth": "2001-05-09", "address": "La Marsa", "department": "Informatique" },
+  { "firstName": "Ines", "lastName": "Khelifi", "email": "ines.khelifi@fst.test", "phone": "20 100 005", "dateOfBirth": "2002-01-30", "address": "Manouba", "department": "Mathematiques" },
+  { "firstName": "Omar", "lastName": "Jebali", "email": "omar.jebali@fst.test", "phone": "20 100 006", "dateOfBirth": "2001-09-17", "address": "Tunis", "department": "Mathematiques" },
+  { "firstName": "Nour", "lastName": "Saidi", "email": "nour.saidi@fst.test", "phone": "20 100 007", "dateOfBirth": "2002-12-05", "address": "Nabeul", "department": "Mathematiques" },
+  { "firstName": "Aziz", "lastName": "Hamdi", "email": "aziz.hamdi@fst.test", "phone": "20 100 008", "dateOfBirth": "2001-04-22", "address": "Bizerte", "department": "Physique" },
+  { "firstName": "Rania", "lastName": "Belhadj", "email": "rania.belhadj@fst.test", "phone": "20 100 009", "dateOfBirth": "2002-08-11", "address": "Tunis", "department": "Physique" },
+  { "firstName": "Firas", "lastName": "Mejri", "email": "firas.mejri@fst.test", "phone": "20 100 010", "dateOfBirth": "2001-02-27", "address": "Sousse", "department": "Genie electrique" },
+  { "firstName": "Yasmine", "lastName": "Ouni", "email": "yasmine.ouni@fst.test", "phone": "20 100 011", "dateOfBirth": "2002-06-03", "address": "Ariana", "department": "Genie electrique" },
+  { "firstName": "Hamza", "lastName": "Riahi", "email": "hamza.riahi@fst.test", "phone": "20 100 012", "dateOfBirth": "2001-10-19", "address": "Tunis", "department": "Genie electrique" }
+]

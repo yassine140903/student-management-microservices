@@ -1,90 +1,108 @@
-# Memory measurements
+# Memory
 
-Measured numbers only, each with date and command. Targets: infra JVMs `-Xmx192m`, business JVMs `-Xmx256m`, MySQL 512 MiB, Axon Server 768 MiB, Zipkin 384 MiB, Prometheus and Grafana 256 MiB each.
-Anything not listed here has **not been measured**.
+Measured values only. Each entry gives the date, the state of the stack and the command used.
 
-## Machine
+The first three entries were measured on the previous domain of this repository (a purchasing
+application with product-, supplier- and purchase-service), before the rebuild as student management.
+The topology was the same (13 containers, same images for the platform), but the business services
+were different code: those numbers are kept for reference, not as a measure of the current stack.
 
-- Windows 11, 16 GB RAM, Docker Desktop 28.0.4 on WSL2.
-- No `%UserProfile%\.wslconfig` (checked 2026-11-22), so WSL2 uses its default cap.
-  `docker info --format '{{.MemTotal}}'` reports **8133103616 bytes (7.57 GiB)** available to the Docker VM.
-  A 4 GB WSL2 cap is planned but not applied yet; that waits until the full stack has been measured (M8).
+## 2026-12-04: student management stack, idle after running the 12 scenarios
 
-## M0: `core` profile, idle (2026-11-22)
+PC and Docker as below (7.575 GiB Docker limit, no `.wslconfig`). Stack: the 13 containers of `backend/compose.yaml`
+after the rebuild (`docker compose down -v --remove-orphans`, then `docker compose up --build -d`), seed data on, all
+12 scenarios run once in the browser. course-service had restarted once (crash scenario). SonarQube not running.
 
-Command, run about 8 minutes after `docker compose --profile core up -d`, with no clients connected:
-
-```powershell
-docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}" sms-mysql sms-axonserver
-```
-
-| Container | Image | Mem usage | Limit | % of limit |
-|---|---|---|---|---|
-| sms-mysql | mysql:8.4.13 | 203.1 MiB | 512 MiB | 39.67 % |
-| sms-axonserver | axoniq/axonserver:2026.1.8 | 643.4 MiB | 768 MiB | 83.78 % |
-| **Total** | | **846.5 MiB** | 1280 MiB | |
-
-Second sample with the same command, about 16 minutes after start (after a few manual `mysql` queries):
-
-| Container | Mem usage | Limit | % of limit | CPU |
-|---|---|---|---|---|
-| sms-mysql | 237.2 MiB | 512 MiB | 46.32 % | 0.39 % |
-| sms-axonserver | 656.8 MiB | 768 MiB | 85.52 % | 0.43 % |
-| **Total** | **894.0 MiB** | 1280 MiB | | |
-
-The first sample's 22 % Axon CPU was startup work; it was idle by the second sample.
-
-Notes:
-- MySQL runs with `--performance-schema=OFF --innodb-buffer-pool-size=128M --max-connections=100`.
-- Axon Server runs with `-Xms256m -Xmx512m` (`JAVA_TOOL_OPTIONS`). Its container usage covers heap plus
-  metaspace, threads and off-heap buffers, so it sits close to the 768 MiB cap while idle.
-  It still has to be watched under load in M3.
-
-## Host JVMs
-
-Only the three M1 platform services have been measured (section below). The business services are not measured yet.
-
-## M0 review: `core` profile (2026-11-27)
-
-Both samples use the same command as above:
+Command, from `backend/`:
 
 ```powershell
-docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}" sms-mysql sms-axonserver
+docker stats --no-stream --format "{{.Name}}	{{.MemUsage}}	{{.MemPerc}}"
 ```
 
-Sample 1, measured by the reviewer at 2026-11-27T08:08:57Z, about 50 s after the containers started. **This was taken during startup, so it is not comparable to the M0 idle numbers above.**
+| Container | Memory | % of the Docker limit |
+|---|---|---|
+| axon-server | 750.7 MiB | 9.68 % |
+| course-service | 533.4 MiB | 6.88 % |
+| enrollment-service | 489.3 MiB | 6.31 % |
+| grafana | 463.5 MiB | 5.98 % |
+| mysql | 461.7 MiB | 5.95 % |
+| student-service | 416.8 MiB | 5.37 % |
+| student-service-2 | 385.8 MiB | 4.97 % |
+| discovery-server | 355.6 MiB | 4.59 % |
+| api-gateway | 325.2 MiB | 4.19 % |
+| config-server | 296.7 MiB | 3.82 % |
+| zipkin | 294.9 MiB | 3.80 % |
+| prometheus | 55.4 MiB | 0.71 % |
+| frontend (Nginx) | 16.5 MiB | 0.21 % |
+| **Total** | **4,845.5 MiB (4.7 GiB)** | |
 
-| Container | Mem usage | Limit | % of limit | CPU |
-|---|---|---|---|---|
-| sms-mysql | 224 MiB | 512 MiB | 43.75 % | 0.33 % |
-| sms-axonserver | 694.6 MiB | 768 MiB | 90.45 % | 1.84 % |
+Same moment on the Windows side (Docker Desktop, the Claude app with its browser pane; IntelliJ closed):
+`vmmemWSL` working set 4,579 MB (`Get-Process vmmem*`), free physical memory 1.48 GB
+(`(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB`). With IntelliJ open: **not measured**.
 
-Sample 2, measured at 2026-11-27T08:24:41Z, **8 min 49 s** after the re-created `sms-axonserver` container started (`StartedAt` 2026-11-27T08:15:51.7Z). **Caveat: this Axon Server never became healthy.** After the `axon-log` volume was added, it started with an empty replication log on top of the old data volume and logged `Last applied index ... is higher than last log index 0`, so the healthcheck stayed failing (status `unhealthy`, HTTP 503 on :8024). The Axon figure is therefore a partly started server, not a normal idle one; MySQL was not affected.
+## 2026-12-04 (previous domain): full stack, idle after running the 12 scenarios
 
-| Container | Mem usage | Limit | % of limit | CPU |
-|---|---|---|---|---|
-| sms-mysql | 256.2 MiB | 512 MiB | 50.03 % | 0.28 % |
-| sms-axonserver | 646.5 MiB | 768 MiB | 84.18 % | 0.59 % |
+PC: Windows 11, 16 GB RAM (15.6 GB visible), Docker Desktop on WSL2 with its default limit (7.575 GiB, no `.wslconfig`).
+Stack: the 13 containers of `backend/compose.yaml`, with no `mem_limit` and no JVM heap caps. SonarQube was not running.
 
-Note: Axon Server sits at about 85-90 % of its 768 MiB cap in every sample so far (83.78 %, 85.52 %, 90.45 %, 84.18 %). This must be addressed before the CQRS work in M3 (raise `mem_limit` or lower the heap); which one is not decided. `mem_limit` and the heap were not changed here.
-
-## M1: platform JVMs, idle (2026-11-27)
-
-`config-server` (native profile), `discovery-server` and `api-gateway` started together with
-`.\scripts\start-all.ps1 -SkipDocker -Only config-server,discovery-server,api-gateway` (each with `-Xmx192m`, the other JVM flags
-from `scripts\common.ps1`). All three were healthy at 10:14:10; the sample below was taken at 10:19:41, **5 min 31 s after the
-last service became healthy** (5 min 50 s after the script started). No request was sent to the services after the script's own health checks; Eureka listed `CONFIG-SERVER` and `API-GATEWAY` as UP right after the sample.
+Command, from `backend/`:
 
 ```powershell
-Get-Process -Id (Get-Content .run\<service>.pid) | Select-Object Id, @{n='WS(MiB)';e={[math]::Round($_.WorkingSet64/1MB,1)}}
+docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}"
 ```
 
-| Service | PID | Working set (MiB) | `-Xmx` |
-|---|---|---|---|
-| config-server | 8052 | 188.6 | 192m |
-| discovery-server | 3056 | 199.4 | 192m |
-| api-gateway | 14024 | 199.8 | 192m |
-| **Total** | | **587.9** | |
+| Container | Memory | % of the Docker limit |
+|---|---|---|
+| axon-server | 787.8 MiB | 10.16 % |
+| purchase-service | 554 MiB | 7.14 % |
+| product-service | 527.7 MiB | 6.80 % |
+| supplier-service | 477.8 MiB | 6.16 % |
+| supplier-service-2 | 457.9 MiB | 5.90 % |
+| mysql | 452.7 MiB | 5.84 % |
+| discovery-server | 408.5 MiB | 5.27 % |
+| grafana | 331 MiB | 4.27 % |
+| api-gateway | 323.9 MiB | 4.18 % |
+| zipkin | 283.3 MiB | 3.65 % |
+| config-server | 253.2 MiB | 3.26 % |
+| prometheus | 45.0 MiB | 0.58 % |
+| frontend (Nginx) | 16.3 MiB | 0.21 % |
+| **Total** | **about 4,921 MiB (4.8 GiB)** | |
 
-Working set is the resident memory of the Windows process (heap plus metaspace, thread stacks and off-heap buffers), so it can exceed `-Xmx`.
-Single sample: not repeated, and not measured under load. Docker containers were not running during this sample.
+The total is the sum of the `docker stats` column. The `MemUsage` and `vmmemWSL` figures were read with this command:
+
+```powershell
+Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name, @{n='WS_MB';e={[int]($_.WorkingSet64/1MB)}}
+```
+
+The same check on the Windows side, with Docker Desktop, a browser and the Claude app open:
+
+- `vmmemWSL` (the WSL2 virtual machine): 6,755 MB working set. That is more than the containers' 4.8 GiB, because it also counts the Linux kernel, its page cache and Docker's engine.
+- Free physical memory for Windows: 0.7 GB, read with `Get-CimInstance Win32_OperatingSystem` (`FreePhysicalMemory`).
+
+### What this means for the demo
+
+The stack fits inside Docker's 7.6 GiB limit, but Windows has little free memory left. IntelliJ was not open during this measurement, so its memory use with the stack running is **not measured**. Measure again with IntelliJ and the browser open before the demo. If the PC starts swapping, the options are, in order:
+
+1. close what is not needed for the demo;
+2. stop the second instance of the load-balanced service outside the load-balancing scenario;
+3. cap JVM heaps or set `mem_limit` (a Compose change: decide first).
+
+## 2026-12-04 (previous domain): local SonarQube added to the running stack
+
+Started with `docker compose --profile sonar up -d sonarqube` while the 13 containers were running, then measured once SonarQube reported `UP`.
+Commands: `docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"` and `Get-CimInstance Win32_OperatingSystem` (`FreePhysicalMemory`).
+
+| Container | Memory |
+|---|---|
+| sonarqube (`sonarqube:community`, server 26.12.0) | 1.994 GiB |
+
+That brings the containers to about 6.8 GiB of Docker's 7.575 GiB limit, and Windows showed 0.9 GB free at that moment.
+For the demo, run the analysis beforehand. Then show the dashboard with only SonarQube running, or stop SonarQube while running the scenarios.
+
+### Scanner with the full stack: Docker engine crash (2026-12-04, previous domain)
+
+`scripts/sonar-local.ps1` was run with the 13 containers and SonarQube up. It failed twice in the same place: when the TypeScript analysis started its Node.js process. The third, detached run took the **Docker engine** down: every `docker` command answered `500 Internal Server Error`, and the `vmmemWSL` working set fell from 6,755 MB to 1,339 MB. `dmesg` in the Docker VM showed no OOM-killer line, so the exact cause is not proven. Memory pressure is the likely cause, because Docker was already using about 6.8 GiB of its 7.575 GiB.
+
+Recovery: `docker desktop restart`. The engine came back within about 5 s, and the containers restarted on their own (`restart: unless-stopped`).
+
+Fix in the script: the scanner container is capped (`--memory 3g`, Java `-Xmx1g`, Node.js `sonar.javascript.node.maxspace=1536`), and the script warns when the demo stack is running. With the demo stack stopped and only SonarQube running, the analysis succeeded twice (147 s, then 88 s with `-SkipBuild`). Not tested again with the full stack running: stop it first.

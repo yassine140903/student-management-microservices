@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        Build aggregator only: `mvnw verify` here builds and tests every microservice,
+        after sms-platform, the library shared by the three business services.
+        Each service keeps its own parent (spring-boot-starter-parent), versions and
+        Maven wrapper, so it can still be built on its own from its folder.
+    -->
+    <groupId>tn.fst</groupId>
+    <artifactId>student-management-microservices</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>student-management-microservices</name>
+
+    <modules>
+        <module>sms-platform</module>
+        <module>config-server</module>
+        <module>discovery-server</module>
+        <module>api-gateway</module>
+        <module>course-service</module>
+        <module>student-service</module>
+        <module>enrollment-service</module>
+    </modules>
+</project>

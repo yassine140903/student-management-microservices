@@ -1,0 +1,57 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: course-service
+              uri: lb://course-service
+              predicates:
+                - Path=/courses/**,/cqrs/**
+            - id: student-service
+              uri: lb://student-service
+              predicates:
+                - Path=/students/**,/departments/**
+            - id: enrollment-service
+              uri: lb://enrollment-service
+              predicates:
+                - Path=/enrollments/**
+            # Technical routes for the scenario page: /svc/<service>/... reaches the service's
+            # actuator, /chaos and /lb endpoints (prefix stripped), load-balanced like any route.
+            - id: course-service-ops
+              uri: lb://course-service
+              predicates:
+                - Path=/svc/course-service/**
+              filters:
+                - StripPrefix=2
+            - id: student-service-ops
+              uri: lb://student-service
+              predicates:
+                - Path=/svc/student-service/**
+              filters:
+                - StripPrefix=2
+            - id: enrollment-service-ops
+              uri: lb://enrollment-service
+              predicates:
+                - Path=/svc/enrollment-service/**
+              filters:
+                - StripPrefix=2
+
+# One Resilience4j RateLimiter per resource (api-students, api-courses, ...), created on first use
+# with this default config: 5 calls per second, a call over the limit is refused at once (429).
+resilience4j:
+  ratelimiter:
+    configs:
+      default:
+        limit-for-period: 5
+        limit-refresh-period: 1s
+        timeout-duration: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,ratelimiters,ratelimiterevents

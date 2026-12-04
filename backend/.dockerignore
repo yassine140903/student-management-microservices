@@ -1,0 +1,10 @@
+# Build context of the business services is backend/ (they need sms-platform): send only sources.
+**/target
+**/.mvn
+**/mvnw
+**/mvnw.cmd
+.env
+postman
+observability
+mysql
+config-repo

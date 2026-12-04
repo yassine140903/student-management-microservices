@@ -1,0 +1,22 @@
+[
+  {"studentEmail": "amina.benali@fst.test", "courseCode": "GL501", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "amina.benali@fst.test", "courseCode": "GL502", "date": "2025-09-16", "grade": 16.5, "status": "COMPLETED"},
+  {"studentEmail": "youssef.trabelsi@fst.test", "courseCode": "GL501", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "youssef.trabelsi@fst.test", "courseCode": "GL503", "date": "2025-09-16", "grade": 8.0, "status": "FAILED"},
+  {"studentEmail": "salma.gharbi@fst.test", "courseCode": "GL501", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "salma.gharbi@fst.test", "courseCode": "GL506", "date": "2025-09-16", "grade": 14.0, "status": "COMPLETED"},
+  {"studentEmail": "mehdi.chaabane@fst.test", "courseCode": "GL504", "date": "2026-09-15", "grade": null, "status": "DROPPED"},
+  {"studentEmail": "mehdi.chaabane@fst.test", "courseCode": "GL503", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "ines.khelifi@fst.test", "courseCode": "GL505", "date": "2025-09-16", "grade": 12.75, "status": "COMPLETED"},
+  {"studentEmail": "ines.khelifi@fst.test", "courseCode": "GL506", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "omar.jebali@fst.test", "courseCode": "GL505", "date": "2025-09-16", "grade": 9.5, "status": "FAILED"},
+  {"studentEmail": "omar.jebali@fst.test", "courseCode": "GL507", "date": "2026-09-15", "grade": null, "status": "WITHDRAWN"},
+  {"studentEmail": "nour.saidi@fst.test", "courseCode": "GL502", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "aziz.hamdi@fst.test", "courseCode": "GL508", "date": "2025-09-16", "grade": 15.0, "status": "COMPLETED"},
+  {"studentEmail": "aziz.hamdi@fst.test", "courseCode": "GL507", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "rania.belhadj@fst.test", "courseCode": "GL508", "date": "2026-09-15", "grade": null, "status": "WITHDRAWN"},
+  {"studentEmail": "firas.mejri@fst.test", "courseCode": "GL503", "date": "2025-09-16", "grade": 11.0, "status": "COMPLETED"},
+  {"studentEmail": "firas.mejri@fst.test", "courseCode": "GL504", "date": "2026-09-15", "grade": null, "status": "ACTIVE"},
+  {"studentEmail": "yasmine.ouni@fst.test", "courseCode": "GL504", "date": "2025-09-16", "grade": 6.5, "status": "FAILED"},
+  {"studentEmail": "hamza.riahi@fst.test", "courseCode": "GL501", "date": "2026-09-15", "grade": null, "status": "DROPPED"}
+]

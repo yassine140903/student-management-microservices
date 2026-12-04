@@ -18,7 +18,6 @@ logs/
 *.iml
 *.iws
 *.ipr
-.vscode/
 .classpath
 .project
 .settings/
