@@ -1,0 +1,10 @@
+[
+  { "code": "GL501", "name": "Architecture des composants", "credit": 4, "description": "Microservices avec Spring Cloud : configuration, decouverte, passerelle, resilience, CQRS." },
+  { "code": "GL502", "name": "Genie logiciel avance", "credit": 4, "description": "Conception orientee objet, patrons de conception, tests automatises." },
+  { "code": "GL503", "name": "Cloud et DevOps", "credit": 3, "description": "Conteneurs, integration continue, deploiement et supervision." },
+  { "code": "GL504", "name": "Securite des applications", "credit": 3, "description": "Authentification, autorisation, OWASP Top 10." },
+  { "code": "GL505", "name": "Big Data", "credit": 3, "description": "Stockage distribue, traitement par lots et en flux." },
+  { "code": "GL506", "name": "Intelligence artificielle", "credit": 4, "description": "Apprentissage supervise, reseaux de neurones, evaluation de modeles." },
+  { "code": "GL507", "name": "Gestion de projet agile", "credit": 2, "description": "Scrum, Kanban, estimation et suivi avec Jira." },
+  { "code": "GL508", "name": "Anglais professionnel", "credit": 2, "description": "Communication ecrite et orale en contexte professionnel." }
+]
