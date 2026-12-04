@@ -24,6 +24,7 @@ tests fonctionnels et techniques.
 - [Repartition de charge](#repartition-de-charge)
 - [Tests automatises](#tests-automatises)
 - [Qualite : CI et SonarQube](#qualite--ci-et-sonarqube)
+- [Fonctionner sans internet](#fonctionner-sans-internet)
 - [Configuration](#configuration)
 - [Depannage](#depannage)
 - [Limites fonctionnelles](#limites-fonctionnelles)
@@ -609,14 +610,68 @@ Pour activer SonarCloud : connectez-vous a <https://sonarcloud.io> avec GitHub,
 importez le depot, desactivez l'analyse automatique (Administration > Analysis
 Method), puis ajoutez le token comme secret `SONAR_TOKEN` du depot GitHub.
 
-Solution de repli locale (SonarQube dans Docker, environ 2 Go de memoire en
-plus) :
+Solution de repli locale, sans internet : SonarQube et le scanner tournent dans
+Docker (SonarQube mesure a 1,99 Gio, voir [`docs/MEMORY.md`](../docs/MEMORY.md)).
+
+Une seule fois, avec internet :
 
 ```powershell
-docker compose --profile sonar up -d sonarqube   # http://localhost:9000, admin / admin
-$env:SONAR_TOKEN = '<token cree dans SonarQube>'
-..\scripts\sonar-local.ps1
+cd backend
+docker compose --profile sonar up -d sonarqube   # telecharge l'image, http://localhost:9000
+docker pull sonarsource/sonar-scanner-cli         # image du scanner
 ```
+
+Puis ouvrez <http://localhost:9000>, connectez-vous (admin / admin, puis
+choisissez un nouveau mot de passe), My Account > Security > Generate token
+(type "Global analysis"), et copiez le token dans `backend/.env` (ignore par
+Git) : `SONAR_TOKEN=squ_...`.
+
+Ensuite, meme sans Wi-Fi, depuis la racine du depot. Arretez d'abord la stack de
+demo : avec les 13 conteneurs, SonarQube et le scanner, la memoire de Docker ne
+suffit pas (le moteur Docker s'est arrete une fois pendant l'analyse TypeScript).
+
+```powershell
+cd backend; docker compose stop; docker compose --profile sonar up -d sonarqube; cd ..
+.\scripts\sonar-local.ps1              # build + tests + couverture, puis analyse
+.\scripts\sonar-local.ps1 -SkipBuild   # analyse seule, reutilise le dernier build
+```
+
+Le resultat est sur
+<http://localhost:9000/dashboard?id=yassine140903_student-management-microservices>.
+Les analyses restent dans le volume `sonarqube-data` : il suffit de redemarrer le
+conteneur pour les montrer. Puis relancez la stack : `cd backend; docker compose up -d`.
+
+## Fonctionner sans internet
+
+Une fois prepare, tout le projet tourne sans internet : les images Docker sont
+sur le PC, et le frontend embarque ses polices (Roboto et Material Icons, via
+npm). Il ne charge plus rien depuis Google.
+
+A faire une fois, avec internet :
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+cd backend
+.\mvnw.cmd verify                                  # remplit ~/.m2 pour les builds hors ligne
+docker compose build                              # construit toutes les images
+docker compose --profile sonar pull sonarqube     # image SonarQube
+docker pull sonarsource/sonar-scanner-cli         # image du scanner
+cd ..rontend; npm ci; cd ..
+```
+
+Ensuite, sans internet :
+
+```powershell
+cd backend
+docker compose up -d          # SANS --build : utilise les images deja construites
+.\mvnw.cmd -o verify          # tests en mode hors ligne (Maven n'utilise que ~/.m2)
+```
+
+`docker compose up --build` demande internet (telechargements Maven et npm,
+verification des images de base) : construisez avant la demo. Sans internet,
+SonarCloud, GitHub et Jira ne sont pas joignables (SonarQube local : voir
+ci-dessus) ; le tableau de bord Axon Server tente un controle de mise a jour
+qui echoue sans consequence.
 
 ## Configuration
 
@@ -722,3 +777,8 @@ validez les endpoints Actuator que vous exposez. En particulier, les routes
 techniques `/svc/<service>/...` de la gateway exposent l'Actuator et les
 endpoints `/chaos` des services : definissez `CHAOS_ENABLED=false` et retirez
 ces routes hors developpement.
+
+Les six services Java tournent deja sous un utilisateur sans privileges (`app`,
+uid 10001, voir les `Dockerfile`) et non sous `root` : si un service etait
+compromis, l'attaquant n'aurait pas les droits root dans le conteneur
+(principe du moindre privilege).

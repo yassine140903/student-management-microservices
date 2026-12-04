@@ -6,6 +6,9 @@ for code questions, the folder to show (a tour of the repo is enough, not file b
 
 ## 1. Before the demo (about 5 minutes)
 
+Works without Wi-Fi once the images are built (README, "Fonctionner sans internet"): start
+with `docker compose up -d`, **never `--build`** during the demo, because rebuilding needs internet.
+
 ```powershell
 cd backend
 docker compose up -d            # whole stack (13 containers), already built
@@ -52,7 +55,7 @@ service `UP` and both circuit breakers `CLOSED`.
 | **One database per service** | `docker compose exec mysql mysql -uroot -p -e "show databases"` | `backend/mysql/init/01-databases.sql`: 3 schemas, 3 users |
 | **Frontend (excellence)** | http://localhost:4200: CRUD on every resource, search box and filters on every list | `frontend/src/app/features/` |
 | **Tests / scenario page (excellence)** | http://localhost:4200/scenarios | `frontend/src/app/features/scenarios/`; backend tests: `backend/*/src/test/` |
-| **SonarQube (excellence)** | SonarCloud project page (or http://localhost:9000) | `sonar-project.properties`, `.github/workflows/ci.yml` |
+| **SonarQube (excellence)** | SonarCloud project page, or without Wi-Fi the local SonarQube: `docker compose --profile sonar up -d sonarqube`, then http://localhost:9000 (last analysis kept in the volume) | `sonar-project.properties`, `.github/workflows/ci.yml` |
 | **Git** | GitHub repo: branches, PRs, commit history, Actions tab (CI) | `.github/workflows/ci.yml` |
 | **Jira** | Kanban board | tickets list in `docs/jira-tickets.csv` |
 

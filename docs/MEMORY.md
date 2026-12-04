@@ -48,3 +48,23 @@ The stack fits inside Docker's 7.6 GiB limit, but Windows has little free memory
 1. close what is not needed for the demo;
 2. stop `supplier-service-2` outside the load-balancing scenario;
 3. cap JVM heaps or set `mem_limit` (a Compose change: decide first).
+
+## 2026-12-04: local SonarQube added to the running stack
+
+Started with `docker compose --profile sonar up -d sonarqube` while the 13 containers were running, then measured once SonarQube reported `UP`.
+Commands: `docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"` and `Get-CimInstance Win32_OperatingSystem` (`FreePhysicalMemory`).
+
+| Container | Memory |
+|---|---|
+| sonarqube (`sonarqube:community`, server 26.12.0) | 1.994 GiB |
+
+That brings the containers to about 6.8 GiB of Docker's 7.575 GiB limit, and Windows showed 0.9 GB free at that moment.
+For the demo, run the analysis beforehand. Then show the dashboard with only SonarQube running, or stop SonarQube while running the scenarios.
+
+### Scanner with the full stack: Docker engine crash (2026-12-04)
+
+`scripts/sonar-local.ps1` was run with the 13 containers and SonarQube up. It failed twice in the same place: when the TypeScript analysis started its Node.js process. The third, detached run took the **Docker engine** down: every `docker` command answered `500 Internal Server Error`, and the `vmmemWSL` working set fell from 6,755 MB to 1,339 MB. `dmesg` in the Docker VM showed no OOM-killer line, so the exact cause is not proven. Memory pressure is the likely cause, because Docker was already using about 6.8 GiB of its 7.575 GiB.
+
+Recovery: `docker desktop restart`. The engine came back within about 5 s, and the containers restarted on their own (`restart: unless-stopped`).
+
+Fix in the script: the scanner container is capped (`--memory 3g`, Java `-Xmx1g`, Node.js `sonar.javascript.node.maxspace=1536`), and the script warns when the demo stack is running. With the demo stack stopped and only SonarQube running, the analysis succeeded twice (147 s, then 88 s with `-SkipBuild`). Not tested again with the full stack running: stop it first.

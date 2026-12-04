@@ -29,7 +29,9 @@ Copy-Item .env.example .env             # first time only
 docker compose up --build -d            # build images and start the 13 containers
 docker compose ps                       # wait for "healthy"
 docker compose logs -f purchase-service # follow one service's logs
-docker compose up --build -d frontend   # rebuild and restart one container after a change
+docker compose up --build -d frontend   # rebuild and restart one container after a change (needs internet)
+docker compose build                    # build every image ahead of time, while online
+.\mvnw.cmd -o verify                     # (in backend/) tests offline, from ~/.m2 only
 docker compose down                     # stop everything (data kept in volumes)
 docker compose restart axon-server      # before a demo: the unregistered Axon Server stops after 12 hours
 ```
@@ -89,10 +91,15 @@ cd backend
 .\mvnw.cmd org.jacoco:jacoco-maven-plugin:0.8.13:prepare-agent verify org.jacoco:jacoco-maven-plugin:0.8.13:report
 cd ..
 
-# Local SonarQube fallback
+# Local SonarQube fallback (works without internet once the images are pulled)
 cd backend; docker compose --profile sonar up -d sonarqube; cd ..   # http://localhost:9000
-$env:SONAR_TOKEN = '<token from SonarQube>'
-.\scripts\sonar-local.ps1
+docker pull sonarsource/sonar-scanner-cli                           # once, with internet
+# Token: SonarQube > My Account > Security > Generate token, then SONAR_TOKEN=... in backend/.env
+cd backend; docker compose stop; cd ..                               # stop the demo stack first: not enough memory for both
+.\scripts\sonar-local.ps1               # build + tests + coverage + analysis
+.\scripts\sonar-local.ps1 -SkipBuild    # analysis only, reuses the last build
+.\scripts\sonar-local.ps1 -Offline      # Maven offline mode (only ~/.m2)
+cd backend; docker compose --profile sonar stop sonarqube; cd ..     # free ~2 GiB before the demo if needed
 ```
 
 ## Memory

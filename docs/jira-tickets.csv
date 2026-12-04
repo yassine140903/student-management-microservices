@@ -22,5 +22,7 @@ Summary,Issue Type,Status,Labels,Description
 "SonarCloud quality analysis",Task,In Progress,quality,"Workflow step ready; needs the SonarCloud project and the SONAR_TOKEN secret on GitHub."
 "Local SonarQube fallback",Task,Done,quality,"docker compose --profile sonar up -d sonarqube; scripts/sonar-local.ps1."
 "Fix live-stack issues found during the full run",Bug,Done,ops,"Failure switch refused partial bodies (Jackson 3 and primitives); Axon Server needed standalone mode and a fixed node name; database outage took 30 s to fail (Hikari timeout now 3 s); MySQL published on host port 3307."
+"Fix SonarQube findings: non-root containers, sort compare, constructor async",Task,Done,quality,"Local SonarQube: 6 Dockerfiles now run as user app (uid 10001), produit-list sort uses localeCompare, scenarios page polls from ngOnInit. Result: 0 bugs, 0 vulnerabilities, 0 code smells, ratings A/A/A, quality gate passed."
+"Make the demo work offline",Task,Done,ops,"Fonts and icons bundled in the frontend (no Google Fonts), local SonarQube in Docker with pre-pulled images, offline checklist in the README (build before, docker compose up -d without --build, mvnw -o)."
 "Demo guide and code map",Task,Done,docs,"docs/DEMO.md: demo order, URLs, where each concept is in the code."
 "Measure memory of the full stack on the 16 GB PC",Task,Done,ops,"docker stats --no-stream with the 13 containers running: about 4.8 GiB in total; recorded in docs/MEMORY.md. Measure again with IntelliJ open before the demo."
