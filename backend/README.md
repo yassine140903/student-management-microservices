@@ -6,10 +6,6 @@ services metier, MySQL, un serveur de configuration, Eureka et des outils
 d'observabilite. Ce guide explique l'architecture, le demarrage local et les
 tests fonctionnels et techniques.
 
-> **Stack de reference :** les commandes Docker Compose de ce guide demarrent
-> les microservices. L'ancien monolithe conserve dans `backend/src/` est
-> distinct et n'est pas lance par Compose.
-
 ## Sommaire
 
 - [Architecture](#architecture)
@@ -130,7 +126,7 @@ metier directement.
 Compose cree les trois bases et comptes applicatifs via
 [`mysql/init/01-databases.sql`](./mysql/init/01-databases.sql). Les mots de
 passe applicatifs et les ports internes sont definis dans `compose.yaml` et
-`config-repo/`. Ne confondez pas ces reglages avec ceux de l'ancien monolithe.
+`config-repo/`.
 
 Dans `.env`, les options utiles au stack Compose sont :
 
@@ -477,26 +473,18 @@ npm run build
 npm test
 ```
 
-Pour compiler et tester les microservices, Java 21 est necessaire. Chaque
-microservice possede son propre `pom.xml` et wrapper Maven. Exemple pour
-`purchase-service`, depuis `backend/purchase-service/` :
+Pour compiler et tester les microservices, Java 21 est necessaire. Depuis
+`backend/`, cette commande construit et teste les six microservices :
 
 ```powershell
-.\mvnw.cmd test
+.\mvnw.cmd verify
 ```
 
-Pour les autres services, executez la meme commande depuis
-`backend/product-service/`, `backend/supplier-service/`,
-`backend/api-gateway/`, `backend/config-server/` ou
-`backend/discovery-server/`.
-
-Si la configuration de test de `purchase-service` tente de joindre MySQL sans
-base locale, le test de contexte global peut echouer. L'execution du seul test
-de regression du seeder ne necessite pas cette base :
-
-```powershell
-.\mvnw.cmd "-Dtest=PurchaseDataSeederTest" test
-```
+Chaque microservice garde son propre `pom.xml` et wrapper Maven : la meme
+commande fonctionne aussi depuis son dossier (par exemple
+`backend/purchase-service/`). Les tests de demarrage des services metier
+utilisent le profil `test` (base H2 en memoire, sans config-server, Eureka,
+Zipkin ni Axon Server) : ils ne necessitent ni MySQL ni Docker.
 
 ## Configuration
 
@@ -514,12 +502,6 @@ Les principaux fichiers de configuration sont :
 | `observability/grafana/provisioning/` | Datasource et fournisseur de dashboards |
 | `observability/grafana/dashboards/` | Definition du dashboard Achat |
 | `mysql/init/01-databases.sql` | Bases et comptes MySQL initiaux |
-
-Le depot contient aussi un ancien monolithe Spring Boot dans `backend/src/`.
-Ses variables `SERVER_PORT=8089`, `DB_URL`, `DB_USERNAME` et `DB_PASSWORD`
-concernent ce mode legacy seulement. Le frontend microservices et l'environnement
-Postman utilisent la gateway en `8080`. Ne demarrez pas simultanement les deux
-applications sur les memes ports.
 
 ## Depannage
 

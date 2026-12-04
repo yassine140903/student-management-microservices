@@ -29,7 +29,7 @@ pipeline {
     post {
         always {
             junit(
-                testResults: 'backend/target/surefire-reports/*.xml',
+                testResults: 'backend/*/target/surefire-reports/*.xml',
                 allowEmptyResults: true
             )
         }
