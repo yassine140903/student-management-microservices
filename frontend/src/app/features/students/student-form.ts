@@ -1,12 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -14,17 +6,16 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { finalize, forkJoin, of } from 'rxjs';
+import { RouterLink } from '@angular/router';
+import { Observable, forkJoin, of } from 'rxjs';
 import { LoadState, loadState } from '../../core/api/load-state';
 import { Department } from '../../core/models/department.model';
 import { Student, StudentPayload } from '../../core/models/student.model';
 import { DepartmentService } from '../../core/services/department.service';
-import { NotificationService } from '../../core/services/notification.service';
 import { StudentService } from '../../core/services/student.service';
 import { AsyncState } from '../../shared/components/async-state';
 import { PageHeader } from '../../shared/components/page-header';
-import { fieldError } from '../../shared/forms/field-error';
+import { EntityForm } from '../../shared/forms/entity-form';
 import { emptyToNull, notBlank } from '../../shared/forms/validators';
 import { parseDate, toIsoDate } from '../../shared/utils/date';
 
@@ -106,18 +97,11 @@ interface FormContext {
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class StudentForm implements OnInit {
+export default class StudentForm extends EntityForm<Student> {
   private readonly api = inject(StudentService);
   private readonly departmentService = inject(DepartmentService);
-  private readonly router = inject(Router);
-  private readonly notify = inject(NotificationService);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly id = input<string>();
 
   protected readonly today = new Date();
-  protected readonly fieldError = fieldError;
-  protected readonly saving = signal(false);
   protected readonly context = signal<LoadState<FormContext>>({
     loading: true,
     data: null,
@@ -134,34 +118,38 @@ export default class StudentForm implements OnInit {
     departmentId: [null as number | null],
   });
 
-  ngOnInit(): void {
-    this.load();
-  }
-
-  protected load(): void {
+  /** Loads the departments for the select, and the student when editing. */
+  protected override load(): void {
     const id = this.id();
     loadState(
       forkJoin({
         departments: this.departmentService.list(),
-        student: id ? this.api.get(Number(id)) : of(null),
+        student: id ? this.fetch(Number(id)) : of(null),
       }),
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((state) => {
         this.context.set(state);
-        const student = state.data?.student;
-        if (student) {
-          this.form.setValue({
-            firstName: student.firstName,
-            lastName: student.lastName,
-            email: student.email,
-            phone: student.phone ?? '',
-            dateOfBirth: parseDate(student.dateOfBirth),
-            address: student.address ?? '',
-            departmentId: student.departmentId,
-          });
+        if (state.data?.student) {
+          this.fill(state.data.student);
         }
       });
+  }
+
+  protected fetch(id: number): Observable<Student> {
+    return this.api.get(id);
+  }
+
+  protected fill(student: Student): void {
+    this.form.setValue({
+      firstName: student.firstName,
+      lastName: student.lastName,
+      email: student.email,
+      phone: student.phone ?? '',
+      dateOfBirth: parseDate(student.dateOfBirth),
+      address: student.address ?? '',
+      departmentId: student.departmentId,
+    });
   }
 
   protected submit(): void {
@@ -180,19 +168,10 @@ export default class StudentForm implements OnInit {
       address: emptyToNull(value.address),
       departmentId: value.departmentId,
     };
-    const request = id ? this.api.update(Number(id), payload) : this.api.create(payload);
-    this.saving.set(true);
-    request
-      .pipe(
-        finalize(() => this.saving.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (student) => {
-          this.notify.success(id ? 'Student updated' : 'Student created');
-          void this.router.navigate(['/students', student.idStudent]);
-        },
-        error: (error: unknown) => this.notify.error(error),
-      });
+    this.save(
+      id ? this.api.update(Number(id), payload) : this.api.create(payload),
+      { created: 'Student created', updated: 'Student updated' },
+      (student) => ['/students', student.idStudent],
+    );
   }
 }

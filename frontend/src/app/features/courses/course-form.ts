@@ -1,26 +1,15 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
-import { LoadState, loadState } from '../../core/api/load-state';
+import { RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { Course, CoursePayload } from '../../core/models/course.model';
 import { CourseService } from '../../core/services/course.service';
-import { NotificationService } from '../../core/services/notification.service';
 import { AsyncState } from '../../shared/components/async-state';
 import { PageHeader } from '../../shared/components/page-header';
-import { fieldError } from '../../shared/forms/field-error';
+import { EntityForm } from '../../shared/forms/entity-form';
 import { emptyToNull, integer, notBlank } from '../../shared/forms/validators';
 
 @Component({
@@ -70,21 +59,8 @@ import { emptyToNull, integer, notBlank } from '../../shared/forms/validators';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class CourseForm implements OnInit {
+export default class CourseForm extends EntityForm<Course> {
   private readonly api = inject(CourseService);
-  private readonly router = inject(Router);
-  private readonly notify = inject(NotificationService);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly id = input<string>();
-
-  protected readonly fieldError = fieldError;
-  protected readonly saving = signal(false);
-  protected readonly existing = signal<LoadState<Course>>({
-    loading: false,
-    data: null,
-    error: null,
-  });
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     code: ['', [Validators.required, notBlank, Validators.pattern(/^\s*[A-Za-z0-9-]{2,20}\s*$/)]],
@@ -93,24 +69,12 @@ export default class CourseForm implements OnInit {
     description: ['', [Validators.maxLength(1000)]],
   });
 
-  ngOnInit(): void {
-    this.load();
+  protected fetch(id: number): Observable<Course> {
+    return this.api.get(id);
   }
 
-  protected load(): void {
-    const id = this.id();
-    if (!id) {
-      return;
-    }
-    loadState(this.api.get(Number(id)))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((state) => {
-        this.existing.set(state);
-        if (state.data) {
-          const { code, name, credit, description } = state.data;
-          this.form.setValue({ code, name, credit, description: description ?? '' });
-        }
-      });
+  protected fill({ code, name, credit, description }: Course): void {
+    this.form.setValue({ code, name, credit, description: description ?? '' });
   }
 
   protected submit(): void {
@@ -126,19 +90,10 @@ export default class CourseForm implements OnInit {
       credit: value.credit,
       description: emptyToNull(value.description),
     };
-    const request = id ? this.api.update(Number(id), payload) : this.api.create(payload);
-    this.saving.set(true);
-    request
-      .pipe(
-        finalize(() => this.saving.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (course) => {
-          this.notify.success(id ? 'Course updated' : 'Course created');
-          void this.router.navigate(['/courses', course.idCourse]);
-        },
-        error: (error: unknown) => this.notify.error(error),
-      });
+    this.save(
+      id ? this.api.update(Number(id), payload) : this.api.create(payload),
+      { created: 'Course created', updated: 'Course updated' },
+      (course) => ['/courses', course.idCourse],
+    );
   }
 }

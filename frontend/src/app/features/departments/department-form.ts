@@ -1,38 +1,27 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
-import { LoadState, loadState } from '../../core/api/load-state';
+import { RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { Department, DepartmentPayload } from '../../core/models/department.model';
 import { DepartmentService } from '../../core/services/department.service';
-import { NotificationService } from '../../core/services/notification.service';
 import { AsyncState } from '../../shared/components/async-state';
 import { PageHeader } from '../../shared/components/page-header';
-import { fieldError } from '../../shared/forms/field-error';
+import { EntityForm } from '../../shared/forms/entity-form';
 import { emptyToNull, notBlank } from '../../shared/forms/validators';
 
 @Component({
   selector: 'app-department-form',
   imports: [
-    ReactiveFormsModule,
-    RouterLink,
+    AsyncState,
     MatButton,
     MatFormFieldModule,
     MatInput,
     PageHeader,
-    AsyncState,
+    ReactiveFormsModule,
+    RouterLink,
   ],
   template: `
     <app-page-header
@@ -72,21 +61,8 @@ import { emptyToNull, notBlank } from '../../shared/forms/validators';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class DepartmentForm implements OnInit {
+export default class DepartmentForm extends EntityForm<Department> {
   private readonly api = inject(DepartmentService);
-  private readonly router = inject(Router);
-  private readonly notify = inject(NotificationService);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly id = input<string>();
-
-  protected readonly fieldError = fieldError;
-  protected readonly saving = signal(false);
-  protected readonly existing = signal<LoadState<Department>>({
-    loading: false,
-    data: null,
-    error: null,
-  });
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, notBlank, Validators.maxLength(100)]],
@@ -95,29 +71,12 @@ export default class DepartmentForm implements OnInit {
     head: ['', [Validators.maxLength(255)]],
   });
 
-  ngOnInit(): void {
-    this.load();
+  protected fetch(id: number): Observable<Department> {
+    return this.api.get(id);
   }
 
-  protected load(): void {
-    const id = this.id();
-    if (!id) {
-      return;
-    }
-    loadState(this.api.get(Number(id)))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((state) => {
-        this.existing.set(state);
-        if (state.data) {
-          const { name, location, phone, head } = state.data;
-          this.form.setValue({
-            name,
-            location: location ?? '',
-            phone: phone ?? '',
-            head: head ?? '',
-          });
-        }
-      });
+  protected fill({ name, location, phone, head }: Department): void {
+    this.form.setValue({ name, location: location ?? '', phone: phone ?? '', head: head ?? '' });
   }
 
   protected submit(): void {
@@ -133,19 +92,10 @@ export default class DepartmentForm implements OnInit {
       phone: emptyToNull(value.phone),
       head: emptyToNull(value.head),
     };
-    const request = id ? this.api.update(Number(id), payload) : this.api.create(payload);
-    this.saving.set(true);
-    request
-      .pipe(
-        finalize(() => this.saving.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (department) => {
-          this.notify.success(id ? 'Department updated' : 'Department created');
-          void this.router.navigate(['/departments', department.idDepartment]);
-        },
-        error: (error: unknown) => this.notify.error(error),
-      });
+    this.save(
+      id ? this.api.update(Number(id), payload) : this.api.create(payload),
+      { created: 'Department created', updated: 'Department updated' },
+      (department) => ['/departments', department.idDepartment],
+    );
   }
 }

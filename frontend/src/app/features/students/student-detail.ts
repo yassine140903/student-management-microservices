@@ -1,33 +1,22 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { Router, RouterLink } from '@angular/router';
-import { BehaviorSubject, combineLatest, switchMap } from 'rxjs';
-import { LOADING, loadState } from '../../core/api/load-state';
+import { RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { Enrollment } from '../../core/models/enrollment.model';
 import { Student } from '../../core/models/student.model';
 import { EnrollmentService } from '../../core/services/enrollment.service';
 import { StudentService } from '../../core/services/student.service';
 import { AsyncState } from '../../shared/components/async-state';
-import { DataTable, TableColumn } from '../../shared/components/data-table';
-import { EmptyState } from '../../shared/components/empty-state';
+import { TableColumn } from '../../shared/components/data-table';
+import { EntityDetail } from '../../shared/components/entity-detail';
 import { PageHeader } from '../../shared/components/page-header';
-import { ConfirmService } from '../../shared/dialogs/confirm.service';
+import { EnrollmentsSection } from '../enrollments/enrollments-section';
 
 @Component({
   selector: 'app-student-detail',
-  imports: [
-    DatePipe,
-    PageHeader,
-    AsyncState,
-    DataTable,
-    EmptyState,
-    MatButton,
-    MatIcon,
-    RouterLink,
-  ],
+  imports: [DatePipe, PageHeader, AsyncState, EnrollmentsSection, MatButton, MatIcon, RouterLink],
   template: `
     <app-async-state [state]="state()" (retry)="reload()">
       @if (state().data; as student) {
@@ -59,52 +48,23 @@ import { ConfirmService } from '../../shared/dialogs/confirm.service';
             }
           </dd>
         </dl>
-        <section class="section">
-          <h2 class="form-section-title">Enrollments</h2>
-          <p class="hint">
-            Served by enrollment-service, which calls course-service for the names.
-          </p>
-          <app-async-state [state]="enrollments()" (retry)="reload()">
-            @if (enrollments().data; as rows) {
-              @if (rows.length) {
-                <app-data-table
-                  [rows]="rows"
-                  [columns]="enrollmentColumns"
-                  (rowClick)="openEnrollment($event)"
-                />
-              } @else {
-                <app-empty-state message="This student has no enrollments." />
-              }
-            }
-          </app-async-state>
-        </section>
+        <!-- Loaded on its own, so the student still shows when enrollment-service is down. -->
+        <app-enrollments-section
+          title="Enrollments"
+          hint="Served by enrollment-service, which calls course-service for the names."
+          emptyMessage="This student has no enrollments."
+          [state]="related()"
+          [columns]="enrollmentColumns"
+          (retry)="reload()"
+        />
       }
     </app-async-state>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class StudentDetail {
+export default class StudentDetail extends EntityDetail<Student, Enrollment[]> {
   private readonly api = inject(StudentService);
   private readonly enrollmentService = inject(EnrollmentService);
-  private readonly router = inject(Router);
-  private readonly confirm = inject(ConfirmService);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly reload$ = new BehaviorSubject<void>(undefined);
-
-  readonly id = input.required<string>();
-
-  private readonly id$ = combineLatest([toObservable(this.id), this.reload$]);
-
-  protected readonly state = toSignal(
-    this.id$.pipe(switchMap(([id]) => loadState(this.api.get(Number(id))))),
-    { initialValue: LOADING },
-  );
-
-  /** Loaded on its own, so the student still shows when enrollment-service is down. */
-  protected readonly enrollments = toSignal(
-    this.id$.pipe(switchMap(([id]) => loadState(this.enrollmentService.listByStudent(Number(id))))),
-    { initialValue: LOADING },
-  );
 
   protected readonly enrollmentColumns: TableColumn<Enrollment>[] = [
     { key: 'date', header: 'Date', value: (e) => e.enrollmentDate, type: 'date' },
@@ -114,25 +74,23 @@ export default class StudentDetail {
     { key: 'grade', header: 'Grade', value: (e) => e.grade, type: 'amount' },
   ];
 
-  protected reload(): void {
-    this.reload$.next();
+  protected fetch(id: number): Observable<Student> {
+    return this.api.get(id);
   }
 
-  protected openEnrollment(enrollment: Enrollment): void {
-    void this.router.navigate(['/enrollments', enrollment.idEnrollment]);
+  protected fetchRelated(id: number): Observable<Enrollment[]> {
+    return this.enrollmentService.listByStudent(id);
   }
 
   protected remove(student: Student): void {
-    this.confirm
-      .confirmAndRun(
-        {
-          title: 'Delete student',
-          message: `Delete student ${student.firstName} ${student.lastName}?`,
-        },
-        () => this.api.delete(student.idStudent),
-        'Student deleted',
-      )
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => void this.router.navigate(['/students']));
+    this.removeAndLeave(
+      {
+        title: 'Delete student',
+        message: `Delete student ${student.firstName} ${student.lastName}?`,
+      },
+      () => this.api.delete(student.idStudent),
+      'Student deleted',
+      '/students',
+    );
   }
 }

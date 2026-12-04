@@ -1,12 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -14,8 +6,8 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { finalize, forkJoin, of } from 'rxjs';
+import { RouterLink } from '@angular/router';
+import { Observable, forkJoin, of } from 'rxjs';
 import { LoadState, loadState } from '../../core/api/load-state';
 import { Course } from '../../core/models/course.model';
 import {
@@ -27,11 +19,10 @@ import {
 import { Student } from '../../core/models/student.model';
 import { CourseService } from '../../core/services/course.service';
 import { EnrollmentService } from '../../core/services/enrollment.service';
-import { NotificationService } from '../../core/services/notification.service';
 import { StudentService } from '../../core/services/student.service';
 import { AsyncState } from '../../shared/components/async-state';
 import { PageHeader } from '../../shared/components/page-header';
-import { fieldError } from '../../shared/forms/field-error';
+import { EntityForm } from '../../shared/forms/entity-form';
 import { parseDate, toIsoDate } from '../../shared/utils/date';
 
 interface FormContext {
@@ -43,15 +34,15 @@ interface FormContext {
 @Component({
   selector: 'app-enrollment-form',
   imports: [
-    ReactiveFormsModule,
-    RouterLink,
+    AsyncState,
     MatButton,
     MatDatepickerModule,
     MatFormFieldModule,
     MatInput,
     MatSelectModule,
     PageHeader,
-    AsyncState,
+    ReactiveFormsModule,
+    RouterLink,
   ],
   template: `
     <app-page-header
@@ -118,19 +109,12 @@ interface FormContext {
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class EnrollmentForm implements OnInit {
+export default class EnrollmentForm extends EntityForm<Enrollment> {
   private readonly api = inject(EnrollmentService);
   private readonly studentService = inject(StudentService);
   private readonly courseService = inject(CourseService);
-  private readonly router = inject(Router);
-  private readonly notify = inject(NotificationService);
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly id = input<string>();
 
   protected readonly statuses = ENROLLMENT_STATUSES;
-  protected readonly fieldError = fieldError;
-  protected readonly saving = signal(false);
   protected readonly context = signal<LoadState<FormContext>>({
     loading: true,
     data: null,
@@ -145,33 +129,37 @@ export default class EnrollmentForm implements OnInit {
     grade: [null as number | null, [Validators.min(0), Validators.max(20)]],
   });
 
-  ngOnInit(): void {
-    this.load();
-  }
-
-  protected load(): void {
+  /** Loads the students and courses for the selects, and the enrollment when editing. */
+  protected override load(): void {
     const id = this.id();
     loadState(
       forkJoin({
         students: this.studentService.list(),
         courses: this.courseService.list(),
-        enrollment: id ? this.api.get(Number(id)) : of(null),
+        enrollment: id ? this.fetch(Number(id)) : of(null),
       }),
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((state) => {
         this.context.set(state);
-        const enrollment = state.data?.enrollment;
-        if (enrollment) {
-          this.form.setValue({
-            studentId: enrollment.studentId,
-            courseId: enrollment.courseId,
-            enrollmentDate: parseDate(enrollment.enrollmentDate),
-            status: enrollment.status,
-            grade: enrollment.grade,
-          });
+        if (state.data?.enrollment) {
+          this.fill(state.data.enrollment);
         }
       });
+  }
+
+  protected fetch(id: number): Observable<Enrollment> {
+    return this.api.get(id);
+  }
+
+  protected fill(enrollment: Enrollment): void {
+    this.form.setValue({
+      studentId: enrollment.studentId,
+      courseId: enrollment.courseId,
+      enrollmentDate: parseDate(enrollment.enrollmentDate),
+      status: enrollment.status,
+      grade: enrollment.grade,
+    });
   }
 
   protected submit(): void {
@@ -188,19 +176,10 @@ export default class EnrollmentForm implements OnInit {
       status: value.status,
       grade: value.grade,
     };
-    const request = id ? this.api.update(Number(id), payload) : this.api.create(payload);
-    this.saving.set(true);
-    request
-      .pipe(
-        finalize(() => this.saving.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (enrollment) => {
-          this.notify.success(id ? 'Enrollment updated' : 'Enrollment created');
-          void this.router.navigate(['/enrollments', enrollment.idEnrollment]);
-        },
-        error: (error: unknown) => this.notify.error(error),
-      });
+    this.save(
+      id ? this.api.update(Number(id), payload) : this.api.create(payload),
+      { created: 'Enrollment created', updated: 'Enrollment updated' },
+      (enrollment) => ['/enrollments', enrollment.idEnrollment],
+    );
   }
 }
