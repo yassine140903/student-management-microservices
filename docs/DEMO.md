@@ -67,7 +67,7 @@ service `UP` and both circuit breakers `CLOSED`.
 4. Failures (all on course-service): 5 unavailable, 6 latency (about 15 s, talk meanwhile), 7 bad response, 8 misconfiguration.
 5. 10 circuit breaker; while it waits, open Grafana → "Circuit breaker state" panel.
 6. 11 crash and recovery; while it restarts, show Eureka losing and regaining COURSE-SERVICE.
-7. 9 database down: type the two commands shown on the card.
+7. 9 database down: type the two commands shown on the card. While MySQL is stopped, `Invoke-WebRequest http://localhost:8080/courses` answers 503 "The database is temporarily unavailable" (not 500).
 8. 12 CQRS → Axon Server events.
 9. Zipkin trace of an enrollment creation; Prometheus targets; Swagger.
 10. Code tour (table above), GitHub, Jira, SonarQube.

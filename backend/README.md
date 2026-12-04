@@ -560,8 +560,14 @@ appeler `student-servce` et `course-servce`, des noms inconnus d'Eureka.
 un service qui plante est relance par Docker, se reinscrit dans Eureka et la
 gateway le route de nouveau (intervalles Eureka et LoadBalancer reduits a
 quelques secondes en developpement). Si MySQL s'arrete, la sante des services
-passe a `DOWN` ; au retour de MySQL, le pool de connexions se reconnecte sans
-redemarrer le service. Etat des circuit breakers :
+passe a `DOWN` et une requete qui a besoin de la base repond `503 Service
+Unavailable` avec `"dependency": "database"` (6,5 s mesurees le 4 decembre
+2026 ; le delai du pool de connexions est de 3 s) ; au retour de MySQL, le
+pool se reconnecte sans redemarrer le service (requetes de nouveau en `200`
+6 s apres `docker compose start mysql`). Si le processus MySQL plante, Docker
+relance le conteneur tout seul ; s'il est arrete volontairement
+(`docker compose stop mysql` ou `docker kill`), il faut le relancer avec
+`docker compose start mysql`. Etat des circuit breakers :
 `http://localhost:8083/actuator/circuitbreakers`.
 
 ## Repartition de charge
@@ -601,7 +607,7 @@ executent les 12 scenarios de test, pannes comprises.
 
 Pour compiler et tester les microservices, Java 21 est necessaire. Depuis
 `backend/`, cette commande construit la bibliotheque partagee `sms-platform`,
-puis teste les six microservices (179 tests) :
+puis teste les six microservices (180 tests) :
 
 ```powershell
 .\mvnw.cmd verify
@@ -676,10 +682,10 @@ apres `.\mvnw.cmd ... verify` avec JaCoCo et `npm run test:coverage`) :
 |---|---|
 | Bugs, vulnerabilites, code smells, security hotspots, problemes acceptes | 0 |
 | Notes fiabilite / securite / maintenabilite | A / A / A |
-| Lignes de code | 7 051 |
+| Lignes de code | 7 068 |
 | Couverture (tout le code, backend JaCoCo + frontend lcov) | 96,2 % |
 | Duplication (tout le code) | 0,0 % (0 bloc) |
-| Quality gate "Sonar way" | **passe** : couverture du nouveau code 96,6 % (minimum 80 %), duplication du nouveau code 0,0 %, nouveaux problemes 0 |
+| Quality gate "Sonar way" | **passe** : couverture du nouveau code 96,7 % (minimum 80 %), duplication du nouveau code 0,0 %, nouveaux problemes 0 |
 
 La couverture du frontend est importee depuis
 `frontend/coverage/frontend/lcov-sonar.info`, ecrit par `npm run test:coverage`
