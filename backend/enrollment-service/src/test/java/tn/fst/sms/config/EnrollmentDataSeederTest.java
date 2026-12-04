@@ -8,13 +8,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import tn.fst.sms.config.EnrollmentDataSeeder.EnrollmentSeed;
 import tn.fst.sms.enrollment.entities.Enrollment;
 import tn.fst.sms.enrollment.entities.Status;
@@ -81,5 +85,33 @@ class EnrollmentDataSeederTest {
 
 		verify(studentClient, times(20)).getStudents();
 		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void doesNothingWhenSeedingIsOff() throws Exception {
+		new EnrollmentDataSeeder(repository, studentClient, courseClient, false, 0).run(null);
+
+		verifyNoInteractions(repository, studentClient, courseClient);
+	}
+
+	@Test
+	void waitsForTheOtherServicesThenSavesEverySeedOnce() throws Exception {
+		List<EnrollmentSeed> seeds = JsonMapper.builder().build().readValue(
+				new ClassPathResource("seed/enrollments.json").getInputStream(),
+				new TypeReference<List<EnrollmentSeed>>() {});
+		List<StudentSummary> students = seeds.stream().map(EnrollmentSeed::studentEmail).distinct()
+				.map(email -> new StudentSummary((long) email.hashCode(), "First", "Last", email, null, null)).toList();
+		List<CourseSummary> courses = seeds.stream().map(EnrollmentSeed::courseCode).distinct()
+				.map(code -> new CourseSummary((long) code.hashCode(), code, "Course", 4)).toList();
+		// First attempt: course-service has not seeded yet. Second attempt: everything is there.
+		when(studentClient.getStudents()).thenReturn(students);
+		when(courseClient.getCourses()).thenReturn(List.of(), courses);
+		// One enrollment of the file is already in the table.
+		when(repository.existsByStudentIdAndCourseIdAndEnrollmentDate(any(), any(), any())).thenReturn(true, false);
+
+		seeder.run(null);
+
+		verify(courseClient, times(2)).getCourses();
+		verify(repository, times(seeds.size() - 1)).save(any(Enrollment.class));
 	}
 }
