@@ -28,7 +28,7 @@ Open these tabs in the browser:
 | Prometheus targets | http://localhost:9090/targets |
 | Axon Server | http://localhost:8024 |
 | Swagger (one per service) | http://localhost:8081/swagger-ui/index.html, :8082, :8083 |
-| GitHub repo, Jira board, SonarCloud | (your links) |
+| GitHub repo, Jira board | (your links) |
 
 On the scenarios page, click **Reset failures & breakers** once: the status bar must show every
 service `UP` and both circuit breakers `CLOSED`.
@@ -37,7 +37,7 @@ service `UP` and both circuit breakers `CLOSED`.
 
 | Asked | Show in the running system | Show in the code |
 |---|---|---|
-| **Architecture / microservices** | Eureka: 6 registered apps, STUDENT-SERVICE with 2 instances | `backend/`: one folder per service, each with its own `pom.xml`, `Dockerfile`, database |
+| **Architecture / microservices** | Eureka: 4 applications, 5 instances (STUDENT-SERVICE has 2; config-server does not register) | `backend/`: one folder per service, each with its own `pom.xml`, `Dockerfile`, database |
 | **Config Server** | http://localhost:8888/enrollment-service/default | `backend/config-server/`, shared config in `backend/config-repo/*.yml` |
 | **Eureka** | http://localhost:8761 | `backend/discovery-server/` |
 | **API Gateway** | Every app call goes through `:8080` (frontend `/api` → gateway) | `backend/api-gateway/`, routes in `config-repo/api-gateway.yml` (`lb://...`) |
@@ -55,7 +55,7 @@ service `UP` and both circuit breakers `CLOSED`.
 | **One database per service** | `docker compose exec mysql mysql -uroot -p -e "show databases"` | `backend/mysql/init/01-databases.sql`: 3 schemas, 3 users |
 | **Frontend (excellence)** | http://localhost:4200: CRUD on departments, students, courses and enrollments, search box and filters on every list | `frontend/src/app/features/` |
 | **Tests / scenario page (excellence)** | http://localhost:4200/scenarios | `frontend/src/app/features/scenarios/`; backend tests: `backend/*/src/test/` |
-| **SonarQube (excellence)** | SonarCloud project page, or without Wi-Fi the local SonarQube: `docker compose --profile sonar up -d sonarqube`, then http://localhost:9000 (last analysis kept in the volume) | `sonar-project.properties`, `.github/workflows/ci.yml` |
+| **SonarQube (excellence)** | Local SonarQube (no SonarCloud): `docker compose --profile sonar up -d sonarqube`, then http://localhost:9000 (last analysis kept in the volume; start it only after the scenarios, or stop the stack) | `sonar-project.properties`, `.github/workflows/ci.yml` |
 | **Git** | GitHub repo: branches, PRs, commit history, Actions tab (CI) | `.github/workflows/ci.yml` |
 | **Jira** | Kanban board | tickets list in `docs/jira-tickets.csv` |
 
@@ -70,7 +70,7 @@ service `UP` and both circuit breakers `CLOSED`.
 7. 9 database down: type the two commands shown on the card.
 8. 12 CQRS → Axon Server events.
 9. Zipkin trace of an enrollment creation; Prometheus targets; Swagger.
-10. Code tour (table above), GitHub, Jira, SonarCloud.
+10. Code tour (table above), GitHub, Jira, SonarQube.
 
 ## 4. If something goes wrong
 

@@ -653,6 +653,28 @@ Le resultat est sur
 Les analyses restent dans le volume `sonarqube-data` : il suffit de redemarrer le
 conteneur pour les montrer. Puis relancez la stack : `cd backend; docker compose up -d`.
 
+Nouveau code et quality gate : `sonar.projectVersion=2.0` marque la
+reconstruction en Student Management. Avec la periode "previous version" de
+SonarQube, le nouveau code est tout ce qui a change depuis la derniere analyse
+de la version precedente : le quality gate juge donc toute la reconstruction.
+
+Derniere analyse (4 decembre 2026, stack arretee, `.\scripts\sonar-local.ps1 -Offline`) :
+
+| Mesure | Resultat |
+|---|---|
+| Bugs, vulnerabilites, code smells, security hotspots | 0 |
+| Notes fiabilite / securite / maintenabilite | A / A / A |
+| Lignes de code | 7 580 |
+| Couverture (tout le code) | 46,5 % |
+| Duplication (tout le code) | 7,2 % |
+| Quality gate "Sonar way" | **echoue** : couverture du nouveau code 58,6 % (minimum 80 %) ; duplication du nouveau code 1,4 % et nouveaux problemes 0 sont OK |
+
+La couverture du frontend n'est pas importee (pas de rapport lcov, il faudrait
+ajouter un module de couverture a Vitest) : ses lignes comptent comme non
+couvertes. La duplication vient surtout du code plateforme copie dans chaque
+service (chaos, `LbController`, gestion des erreurs), chaque service etant un
+projet autonome.
+
 ## Fonctionner sans internet
 
 Une fois prepare, tout le projet tourne sans internet : les images Docker sont
