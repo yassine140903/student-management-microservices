@@ -8,7 +8,12 @@ import { loadState } from '../../core/api/load-state';
 import { Stock } from '../../core/models/stock.model';
 import { StockService } from '../../core/services/stock.service';
 import { AsyncState } from '../../shared/components/async-state';
-import { DataTable, TableAction, TableColumn } from '../../shared/components/data-table';
+import {
+  DataTable,
+  TableAction,
+  TableColumn,
+  TableFilter,
+} from '../../shared/components/data-table';
 import { EmptyState } from '../../shared/components/empty-state';
 import { PageHeader } from '../../shared/components/page-header';
 import { ConfirmService } from '../../shared/dialogs/confirm.service';
@@ -26,6 +31,7 @@ import { ConfirmService } from '../../shared/dialogs/confirm.service';
           <app-data-table
             [rows]="stocks"
             [columns]="columns"
+            [filters]="filters"
             [actions]="actions"
             (rowClick)="open($event)"
           />
@@ -55,6 +61,18 @@ export default class StockList {
     { key: 'qte', header: 'Quantity', value: (s) => s.qte },
     { key: 'qteMin', header: 'Min. quantity', value: (s) => s.qteMin },
     { key: 'low', header: 'Below minimum', value: (s) => s.qte < s.qteMin, type: 'boolean' },
+  ];
+
+  protected readonly filters: TableFilter<Stock>[] = [
+    {
+      key: 'level',
+      label: 'Level',
+      options: [
+        { value: 'low', label: 'Below minimum' },
+        { value: 'ok', label: 'At or above minimum' },
+      ],
+      matches: (s, value) => (value === 'low') === s.qte < s.qteMin,
+    },
   ];
 
   protected readonly actions: TableAction<Stock>[] = [

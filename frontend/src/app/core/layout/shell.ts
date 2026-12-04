@@ -46,5 +46,6 @@ export class Shell {
     { path: '/fournisseurs', label: 'Suppliers', icon: 'local_shipping' },
     { path: '/secteurs-activite', label: 'Business sectors', icon: 'domain' },
     { path: '/operateurs', label: 'Operators', icon: 'badge' },
+    { path: '/scenarios', label: 'Test scenarios', icon: 'science' },
   ];
 }

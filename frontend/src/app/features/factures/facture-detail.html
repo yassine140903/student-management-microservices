@@ -8,6 +8,14 @@
       }
     </app-page-header>
 
+    @if (facture.degraded) {
+      <p class="degraded" role="status">
+        <mat-icon>cloud_off</mat-icon>
+        Product details are temporarily unavailable (product-service did not answer). The invoice
+        data below is complete; product names will come back when the service recovers.
+      </p>
+    }
+
     <dl class="details">
       <dt>Created</dt>
       <dd>{{ (facture.dateCreationFacture | date: 'mediumDate') ?? '—' }}</dd>

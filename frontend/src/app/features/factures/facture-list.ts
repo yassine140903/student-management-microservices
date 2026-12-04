@@ -8,7 +8,12 @@ import { loadState } from '../../core/api/load-state';
 import { Facture } from '../../core/models/facture.model';
 import { FactureService } from '../../core/services/facture.service';
 import { AsyncState } from '../../shared/components/async-state';
-import { DataTable, TableAction, TableColumn } from '../../shared/components/data-table';
+import {
+  DataTable,
+  TableAction,
+  TableColumn,
+  TableFilter,
+} from '../../shared/components/data-table';
 import { DateRangeQuery, DateRangeStat } from '../../shared/components/date-range-stat';
 import { EmptyState } from '../../shared/components/empty-state';
 import { PageHeader } from '../../shared/components/page-header';
@@ -39,6 +44,7 @@ import { ConfirmService } from '../../shared/dialogs/confirm.service';
           <app-data-table
             [rows]="factures"
             [columns]="columns"
+            [filters]="filters"
             [actions]="actions"
             (rowClick)="open($event)"
           />
@@ -71,6 +77,18 @@ export default class FactureList {
     { key: 'montant', header: 'Amount', value: (f) => f.montantFacture, type: 'amount' },
     { key: 'remise', header: 'Discount', value: (f) => f.montantRemise, type: 'amount' },
     { key: 'archivee', header: 'Cancelled', value: (f) => f.archivee === true, type: 'boolean' },
+  ];
+
+  protected readonly filters: TableFilter<Facture>[] = [
+    {
+      key: 'status',
+      label: 'Status',
+      options: [
+        { value: 'active', label: 'Active' },
+        { value: 'cancelled', label: 'Cancelled' },
+      ],
+      matches: (f, value) => (value === 'cancelled') === (f.archivee === true),
+    },
   ];
 
   protected readonly actions: TableAction<Facture>[] = [

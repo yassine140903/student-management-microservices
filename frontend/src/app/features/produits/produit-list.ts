@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -10,7 +10,12 @@ import { CategorieProduitService } from '../../core/services/categorie-produit.s
 import { ProduitService } from '../../core/services/produit.service';
 import { StockService } from '../../core/services/stock.service';
 import { AsyncState } from '../../shared/components/async-state';
-import { DataTable, TableAction, TableColumn } from '../../shared/components/data-table';
+import {
+  DataTable,
+  TableAction,
+  TableColumn,
+  TableFilter,
+} from '../../shared/components/data-table';
 import { EmptyState } from '../../shared/components/empty-state';
 import { PageHeader } from '../../shared/components/page-header';
 import { ConfirmService } from '../../shared/dialogs/confirm.service';
@@ -34,6 +39,7 @@ interface ProduitRow extends Produit {
           <app-data-table
             [rows]="produits"
             [columns]="columns"
+            [filters]="filters()"
             [actions]="actions"
             (rowClick)="open($event)"
           />
@@ -87,6 +93,34 @@ export default class ProduitList {
     { key: 'stock', header: 'Stock', value: (p) => p.stockLabel },
     { key: 'categorie', header: 'Category', value: (p) => p.categorieLabel },
   ];
+
+  /** Category choices come from the loaded rows; "none" matches products without a category. */
+  protected readonly filters = computed((): TableFilter<ProduitRow>[] => {
+    const categories = [
+      ...new Set((this.state().data ?? []).map((p) => p.categorieLabel).filter((c) => c !== null)),
+    ].sort();
+    return [
+      {
+        key: 'categorie',
+        label: 'Category',
+        options: [
+          ...categories.map((c) => ({ value: c, label: c })),
+          { value: '__none', label: 'No category' },
+        ],
+        matches: (p, value) =>
+          value === '__none' ? p.categorieLabel === null : p.categorieLabel === value,
+      },
+      {
+        key: 'stock',
+        label: 'Stock',
+        options: [
+          { value: 'with', label: 'Linked to a stock' },
+          { value: 'without', label: 'No stock' },
+        ],
+        matches: (p, value) => (value === 'with') === (p.stockId !== null),
+      },
+    ];
+  });
 
   protected readonly actions: TableAction<ProduitRow>[] = [
     {

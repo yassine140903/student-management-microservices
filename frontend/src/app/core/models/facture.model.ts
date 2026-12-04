@@ -19,6 +19,8 @@ export interface Facture {
   dateDerniereModificationFacture: string | null;
   archivee: boolean | null;
   detailsFacture: DetailFacture[] | null;
+  /** True when product-service could not be reached: lines come without product details. */
+  degraded?: boolean;
 }
 
 /** Writable fields of the `Facture` entity. Dates are `yyyy-MM-dd`. */

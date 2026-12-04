@@ -5,10 +5,15 @@ import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { BehaviorSubject, switchMap } from 'rxjs';
 import { loadState } from '../../core/api/load-state';
-import { Fournisseur } from '../../core/models/fournisseur.model';
+import { CATEGORIES_FOURNISSEUR, Fournisseur } from '../../core/models/fournisseur.model';
 import { FournisseurService } from '../../core/services/fournisseur.service';
 import { AsyncState } from '../../shared/components/async-state';
-import { DataTable, TableAction, TableColumn } from '../../shared/components/data-table';
+import {
+  DataTable,
+  TableAction,
+  TableColumn,
+  TableFilter,
+} from '../../shared/components/data-table';
 import { EmptyState } from '../../shared/components/empty-state';
 import { PageHeader } from '../../shared/components/page-header';
 import { ConfirmService } from '../../shared/dialogs/confirm.service';
@@ -26,6 +31,7 @@ import { ConfirmService } from '../../shared/dialogs/confirm.service';
           <app-data-table
             [rows]="fournisseurs"
             [columns]="columns"
+            [filters]="filters"
             [actions]="actions"
             (rowClick)="open($event)"
           />
@@ -55,6 +61,15 @@ export default class FournisseurList {
     { key: 'libelle', header: 'Name', value: (f) => f.libelle },
     { key: 'categorie', header: 'Category', value: (f) => f.categorieFournisseur },
     { key: 'secteurs', header: 'Sectors', value: (f) => f.secteurActiviteIds.length },
+  ];
+
+  protected readonly filters: TableFilter<Fournisseur>[] = [
+    {
+      key: 'categorie',
+      label: 'Category',
+      options: CATEGORIES_FOURNISSEUR.map((c) => ({ value: c, label: c })),
+      matches: (f, value) => f.categorieFournisseur === value,
+    },
   ];
 
   protected readonly actions: TableAction<Fournisseur>[] = [

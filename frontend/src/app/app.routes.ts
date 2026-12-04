@@ -40,6 +40,11 @@ export const routes: Routes = [
         loadChildren: () => import('./features/operateurs/operateurs.routes'),
       },
       {
+        path: 'scenarios',
+        title: 'Test scenarios',
+        loadComponent: () => import('./features/scenarios/scenarios'),
+      },
+      {
         path: '**',
         title: 'Page not found',
         loadComponent: () => import('./features/not-found/not-found'),
