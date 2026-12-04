@@ -1,0 +1,632 @@
+{
+  "info": {
+    "_postman_id": "5b0f6a3e-2c1d-4e8f-9a7b-sms-api-dev",
+    "name": "Student Management API",
+    "description": "Development requests for the student management microservices. Every call goes through the API gateway on :8080. Start the stack with the seed enabled, then use the seeded ids. Set cqrsCourseId to the courseId returned by the CQRS create request.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "departmentId",
+      "value": "1"
+    },
+    {
+      "key": "studentId",
+      "value": "1"
+    },
+    {
+      "key": "courseId",
+      "value": "1"
+    },
+    {
+      "key": "cqrsCourseId",
+      "value": "1"
+    },
+    {
+      "key": "enrollmentId",
+      "value": "1"
+    }
+  ],
+  "auth": {
+    "type": "noauth"
+  },
+  "item": [
+    {
+      "name": "Documentation and health",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health"
+          },
+          "response": []
+        },
+        {
+          "name": "Course service health (through the gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/course-service/actuator/health"
+          },
+          "response": []
+        },
+        {
+          "name": "Student service OpenAPI JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/student-service/v3/api-docs"
+          },
+          "response": []
+        },
+        {
+          "name": "Enrollment service OpenAPI JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/enrollment-service/v3/api-docs"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Departments",
+      "item": [
+        {
+          "name": "List departments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/departments"
+          },
+          "response": []
+        },
+        {
+          "name": "Get department",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/departments/{{departmentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Create department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/departments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Chimie\", \"location\": \"Bloc C\", \"phone\": \"71000005\", \"head\": \"Dr. Postman\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update department",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/departments/{{departmentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Informatique\", \"location\": \"Bloc A\", \"phone\": \"71000001\", \"head\": \"Dr. Postman\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete department (409 while it has students)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/departments/{{departmentId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Students",
+      "item": [
+        {
+          "name": "List students",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students"
+          },
+          "response": []
+        },
+        {
+          "name": "List students of a department",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students?departmentId={{departmentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get student",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Create student",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/students",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\": \"Postman\", \"lastName\": \"Test\", \"email\": \"postman.test@fst.test\", \"phone\": \"20000000\", \"dateOfBirth\": \"2003-05-14\", \"address\": \"Tunis\", \"departmentId\": 1}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create student with invalid body (400 with field errors)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/students",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\": \"\", \"lastName\": \"Test\", \"email\": \"not-an-email\", \"departmentId\": 1}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update student",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/students/{{studentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\": \"Postman\", \"lastName\": \"Updated\", \"email\": \"postman.test@fst.test\", \"phone\": \"20000000\", \"dateOfBirth\": \"2003-05-14\", \"address\": \"Ariana\", \"departmentId\": 1}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete student",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Courses",
+      "item": [
+        {
+          "name": "List courses",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/courses"
+          },
+          "response": []
+        },
+        {
+          "name": "Get course",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/courses/{{courseId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Create course",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Postman course\", \"code\": \"PM101\", \"credit\": 3, \"description\": \"Created from Postman\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create course with duplicate code (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Duplicate\", \"code\": \"GL501\", \"credit\": 3}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update course",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Postman course\", \"code\": \"PM101\", \"credit\": 4, \"description\": \"Updated from Postman\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete course",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/courses/{{courseId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Courses CQRS (Axon)",
+      "item": [
+        {
+          "name": "Create course (command, 202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cqrs/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"code\": \"CQ101\", \"name\": \"CQRS course\", \"credit\": 3, \"description\": \"Sent as a command\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update course (command, 202)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cqrs/courses/{{cqrsCourseId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"code\": \"CQ101\", \"name\": \"CQRS course\", \"credit\": 5, \"description\": \"Updated by a command\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List courses (query)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cqrs/courses"
+          },
+          "response": []
+        },
+        {
+          "name": "Get course (query)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cqrs/courses/{{cqrsCourseId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Enrollments",
+      "item": [
+        {
+          "name": "List enrollments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments"
+          },
+          "response": []
+        },
+        {
+          "name": "List enrollments of a student",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments?studentId={{studentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "List enrollments of a course",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments?courseId={{courseId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get enrollment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments/{{enrollmentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Get enrollment details (student and course)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments/{{enrollmentId}}/details"
+          },
+          "response": []
+        },
+        {
+          "name": "Create enrollment (Feign checks student and course)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/enrollments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"studentId\": 1, \"courseId\": 1, \"status\": \"ACTIVE\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create enrollment for an unknown course (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/enrollments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"studentId\": 1, \"courseId\": 9999}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update enrollment (grade)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/enrollments/{{enrollmentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"studentId\": 1, \"courseId\": 1, \"grade\": 15.5, \"status\": \"COMPLETED\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete enrollment",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/enrollments/{{enrollmentId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Resilience and load balancing",
+      "item": [
+        {
+          "name": "Which student instance answered (repeat it)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/student-service/lb/whoami"
+          },
+          "response": []
+        },
+        {
+          "name": "10 Feign calls from enrollment-service to student-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/enrollment-service/lb/student-calls?n=10"
+          },
+          "response": []
+        },
+        {
+          "name": "Circuit breakers of enrollment-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/enrollment-service/actuator/circuitbreakers"
+          },
+          "response": []
+        },
+        {
+          "name": "Course service: failure switch state",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/svc/course-service/chaos"
+          },
+          "response": []
+        },
+        {
+          "name": "Course service: make it unavailable (503)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/svc/course-service/chaos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"mode\": \"UNAVAILABLE\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Course service: add 6 s latency",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/svc/course-service/chaos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"mode\": \"LATENCY\", \"delayMs\": 6000}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Course service: return a bad response",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/svc/course-service/chaos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"mode\": \"BAD_RESPONSE\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enrollment service: misroute its Feign clients",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/svc/enrollment-service/chaos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"misroute\": true}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Course service: back to normal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/svc/course-service/chaos"
+          },
+          "response": []
+        },
+        {
+          "name": "Enrollment service: back to normal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/svc/enrollment-service/chaos"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
