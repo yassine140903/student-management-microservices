@@ -1,6 +1,6 @@
-import { Screen } from '../../../testing/screen';
+import { SCREEN_TEST_TIMEOUT, Screen } from '../../../testing/screen';
 
-describe('Shell and unknown pages', () => {
+describe('Shell and unknown pages', { timeout: SCREEN_TEST_TIMEOUT }, () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('shows the navigation and a 404 page for an unknown URL', async () => {

@@ -1,6 +1,6 @@
-import { Screen } from '../../../testing/screen';
+import { SCREEN_TEST_TIMEOUT, Screen } from '../../../testing/screen';
 
-describe('Department screens', () => {
+describe('Department screens', { timeout: SCREEN_TEST_TIMEOUT }, () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.querySelector('.cdk-overlay-container')?.replaceChildren();

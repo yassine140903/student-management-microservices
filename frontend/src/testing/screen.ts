@@ -8,6 +8,13 @@ import { apiErrorInterceptor } from '../app/core/api/api-error.interceptor';
 import { FakeApi } from './fake-api';
 
 /**
+ * Time limit for one screen test. Each test renders real routes and Material components; under load
+ * (coverage, files in parallel, the Docker stack running) the first test of a file can pass the
+ * default 5 s while it is still working. Measured 2026-12-04: 3.9 s for a whole file run alone.
+ */
+export const SCREEN_TEST_TIMEOUT = 15_000;
+
+/**
  * Drives the real app (routes, services, interceptor) against the in-memory `FakeApi`, the way a
  * user would: open a URL, type, click, then read the page.
  */
@@ -161,9 +168,13 @@ export class Screen {
     await this.click('tr.mat-mdc-row', rowText);
   }
 
-  /** Answers the open confirmation dialog. */
+  /**
+   * Answers the open confirmation dialog, then waits until it has closed: the page acts on the
+   * answer only once the close animation ends, which a fixed delay does not cover on every machine.
+   */
   async confirm(answer: 'Delete' | 'Cancel'): Promise<void> {
     await this.click('mat-dialog-container button', answer);
+    await this.waitFor(() => !document.querySelector('mat-dialog-container'), 'dialog closed');
     await this.settle();
   }
 }
