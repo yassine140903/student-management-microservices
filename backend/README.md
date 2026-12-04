@@ -1,7 +1,8 @@
-# Achat — guide complet
+# Gestion des etudiants — guide complet
 
-Achat est une application de gestion des achats organisee en microservices
-Spring Boot. Elle comprend une interface Angular, une API gateway, trois
+Gestion des etudiants (Student Management) est une application organisee en
+microservices Spring Boot. Elle gere les departements, les etudiants, les cours
+et les inscriptions. Elle comprend une interface Angular, une API gateway, trois
 services metier, MySQL, un serveur de configuration, Eureka et des outils
 d'observabilite. Ce guide explique l'architecture, le demarrage local et les
 tests fonctionnels et techniques.
@@ -27,7 +28,7 @@ tests fonctionnels et techniques.
 - [Fonctionner sans internet](#fonctionner-sans-internet)
 - [Configuration](#configuration)
 - [Depannage](#depannage)
-- [Limites fonctionnelles](#limites-fonctionnelles)
+- [Regles metier et limites](#regles-metier-et-limites)
 - [Securite et production](#securite-et-production)
 
 ## Architecture
@@ -36,23 +37,23 @@ tests fonctionnels et techniques.
 flowchart LR
     Browser[Navigateur] -->|4200| UI[Frontend Angular / Nginx]
     UI -->|/api/...| GW[API Gateway :8080]
-    GW --> PS[Product service :8081]
-    GW --> SS[Supplier service :8082]
-    GW --> SS2[Supplier service, instance 2]
-    GW --> PUR[Purchase service :8083]
-    PUR -->|Feign + Resilience4j| PS
-    PUR -->|Feign + Resilience4j| SS
-    PUR -->|Feign + Resilience4j| SS2
+    GW --> CS[Course service :8081]
+    GW --> SS[Student service :8082]
+    GW --> SS2[Student service, instance 2]
+    GW --> ES[Enrollment service :8083]
+    ES -->|Feign + Resilience4j| CS
+    ES -->|Feign + Resilience4j| SS
+    ES -->|Feign + Resilience4j| SS2
     SS2 --> DB
-    PS --> DB[(MySQL)]
+    CS --> DB[(MySQL)]
     SS --> DB
-    PUR --> DB
+    ES --> DB
     Services[Microservices] -->|inscription et decouverte| Eureka[Eureka :8761]
     Services -->|configuration| Config[Config Server :8888]
     Prom[Prometheus :9090] -->|scrape /actuator/prometheus| Services
     Grafana[Grafana :3000] --> Prom
     Services -->|traces| Zipkin[Zipkin :9411]
-    PS --> Axon[Axon Server :8024 / 8124]
+    CS --> Axon[Axon Server :8024 / 8124]
 ```
 
 Le navigateur utilise une seule origine, `http://localhost:4200`. Nginx
@@ -61,16 +62,25 @@ puis utilise les noms des services enregistres dans Eureka pour router :
 
 | Prefixe API | Destination |
 | ----------- | ----------- |
-| `/produits`, `/stocks`, `/categories-produits` | `product-service` |
-| `/fournisseurs`, `/secteurs-activite` | `supplier-service` |
-| `/facture`, `/reglements`, `/operateurs` | `purchase-service` |
+| `/courses`, `/cqrs/courses` | `course-service` |
+| `/students`, `/departments` | `student-service` (deux instances) |
+| `/enrollments` | `enrollment-service` |
+| `/svc/<service>/...` | routes techniques (Actuator, `/chaos`, `/lb`) d'un service, prefixe retire |
 
-`purchase-service` appelle les services produit et fournisseur au moyen de
-Feign. Ces appels sont proteges par un retry et un circuit breaker
+Une inscription relie un etudiant (`student-service`) a un cours
+(`course-service`) par leurs identifiants. `enrollment-service` appelle ces
+deux services au moyen de Feign pour verifier qu'ils existent et pour afficher
+leurs noms. Ces appels sont proteges par un retry et un circuit breaker
 Resilience4j, et la gateway limite le debit (RateLimiter, 5 requetes par
-seconde et par ressource). `supplier-service` tourne en deux instances pour
+seconde et par ressource). `student-service` tourne en deux instances pour
 montrer la repartition de charge. Chaque service met ses donnees dans sa propre
-base MySQL : `products_db`, `suppliers_db` ou `purchases_db`.
+base MySQL : `courses_db`, `students_db` ou `enrollments_db`.
+
+| Service | Donnees |
+| ------- | ------- |
+| `course-service` | Cours (`Course` : nom, code unique, credits 1 a 20, description) ; modele CQRS separe (`CourseAggregate`, vue `cqrs_course_view`) |
+| `student-service` | Departements (`Department` : nom unique, lieu, telephone, chef) et etudiants (`Student` : nom, prenom, email unique, telephone, date de naissance, adresse, departement) |
+| `enrollment-service` | Inscriptions (`Enrollment` : date, note sur 20, statut, `studentId`, `courseId`) |
 
 ## Prerequis et demarrage
 
@@ -95,7 +105,7 @@ docker compose logs -f
 Pour n'afficher que les journaux d'un service :
 
 ```powershell
-docker compose logs -f purchase-service
+docker compose logs -f enrollment-service
 ```
 
 Arretez les conteneurs sans supprimer les donnees MySQL avec :
@@ -114,13 +124,13 @@ s'execute qu'a l'initialisation d'un volume MySQL vide.
 
 | Composant | Adresse locale | Role |
 | --------- | -------------- | ---- |
-| Interface Angular | <http://localhost:4200> | Ecrans de gestion des achats |
-| API Gateway | <http://localhost:8080> | Point d'entree HTTP de l'API |
-| Product service | <http://localhost:8081> | Produits, stocks, categories |
-| Supplier service | <http://localhost:8082> | Fournisseurs, secteurs d'activite |
-| Supplier service, instance 2 | (pas de port publie) | Deuxieme instance, meme base, pour la repartition de charge |
+| Interface Angular | <http://localhost:4200> | Ecrans de gestion des etudiants |
 | Page des scenarios | <http://localhost:4200/scenarios> | Execute les scenarios de test avec resultats visuels |
-| Purchase service | <http://localhost:8083> | Factures, reglements, operateurs |
+| API Gateway | <http://localhost:8080> | Point d'entree HTTP de l'API |
+| Course service | <http://localhost:8081> | Cours, API CQRS des cours |
+| Student service | <http://localhost:8082> | Departements et etudiants |
+| Student service, instance 2 | (pas de port publie) | Deuxieme instance, meme base, pour la repartition de charge |
+| Enrollment service | <http://localhost:8083> | Inscriptions |
 | Config Server | <http://localhost:8888> | Configuration chargee depuis `config-repo/` |
 | Eureka | <http://localhost:8761> | Registre et decouverte des microservices |
 | Prometheus | <http://localhost:9090> | Collecte et interrogation des metriques |
@@ -146,6 +156,11 @@ Dans `.env`, les options utiles au stack Compose sont :
 | -------- | ----------------- | ----- |
 | `APP_SEED_ENABLED` | `false` sans fichier `.env` | Ajoute les exemples de donnees au demarrage si active |
 | `DB_ROOT_PASSWORD` | `change-me` | Mot de passe local du compte root MySQL |
+
+Les donnees d'exemple sont 4 departements, 12 etudiants, 8 cours (GL501 a
+GL508) et 20 inscriptions (fichiers `src/main/resources/seed/*.json` de chaque
+service). `enrollment-service` attend que les deux autres services aient charge
+leurs donnees (20 essais, 3 s d'intervalle) avant de creer les inscriptions.
 
 Le modele `.env.example` active les donnees d'exemple. Pour les desactiver,
 definissez `APP_SEED_ENABLED=false` avant le demarrage. Le chargement de ces
@@ -182,121 +197,112 @@ Invoke-RestMethod http://localhost:8761/actuator/health
 ```
 
 Ouvrez aussi <http://localhost:8761> : le tableau de bord Eureka doit lister
-les services enregistres, notamment `PRODUCT-SERVICE`, `SUPPLIER-SERVICE` et
-`PURCHASE-SERVICE`.
+les services enregistres, notamment `COURSE-SERVICE`, `STUDENT-SERVICE` (deux
+instances) et `ENROLLMENT-SERVICE`.
 
 ### 2. Verifier la configuration distante
 
 Config Server sert les fichiers du dossier `config-repo/`. Par exemple :
 
 ```powershell
-Invoke-RestMethod http://localhost:8888/purchase-service/default
+Invoke-RestMethod http://localhost:8888/enrollment-service/default
 ```
 
-La reponse JSON doit inclure la configuration de `purchase-service`. Les
-fichiers `application.yml` et `purchase-service.yml` centralisent notamment
+La reponse JSON doit inclure la configuration de `enrollment-service`. Les
+fichiers `application.yml` et `enrollment-service.yml` centralisent notamment
 Eureka, Actuator, Feign et Resilience4j.
 
 ## Tester l'API avec Postman
 
 Le depot fournit :
 
-- la collection [`postman/achat-api.postman_collection.json`](./postman/achat-api.postman_collection.json) ;
-- l'environnement exemple [`postman/achat-local.postman_environment.example.json`](./postman/achat-local.postman_environment.example.json).
+- la collection [`postman/sms-api.postman_collection.json`](./postman/sms-api.postman_collection.json) ;
+- l'environnement exemple [`postman/sms-local.postman_environment.example.json`](./postman/sms-local.postman_environment.example.json).
 
 Dans Postman, importez les deux fichiers et selectionnez l'environnement
-**Achat - Local Dev (Example)**. Sa variable `baseUrl` doit etre
-`http://localhost:8080`. Les autres variables (`productId`, `supplierId`,
-`invoiceId`, etc.) sont des exemples : remplacez-les par des identifiants
-renvoyes par votre instance.
+**Student Management - Local Dev (Example)**. Sa variable `baseUrl` doit etre
+`http://localhost:8080`. Les autres variables (`departmentId`, `studentId`,
+`courseId`, `enrollmentId`, `cqrsCourseId`) sont des exemples : remplacez-les
+par des identifiants renvoyes par votre instance.
 
-Commencez par `Health` et `List products`, puis testez les autres requetes.
-Toutes les requetes de la collection passent par la gateway. Aucune
-authentification n'est requise dans cette configuration de developpement.
+La collection a sept dossiers : documentation et sante, departements,
+etudiants, cours, cours CQRS, inscriptions, et resilience / repartition de
+charge (pannes simulees, `/lb/whoami`, etat des circuit breakers). Commencez
+par `Gateway health` et `List students`. Toutes les requetes passent par la
+gateway. Aucune authentification n'est requise dans cette configuration de
+developpement.
 
 ## Tester les fonctionnalites metier
 
-### Produits, stocks et categories
+Toutes les erreurs suivent le format RFC 7807 (`application/problem+json`,
+champs `title`, `status`, `detail`). Une erreur de validation ajoute un champ
+`errors` (champ -> message).
 
-Ces ressources sont gerees par `product-service`. Testez leurs listes depuis
-la gateway :
+### Departements et etudiants
+
+Ces ressources sont gerees par `student-service` :
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/produits
-Invoke-RestMethod http://localhost:8080/stocks
-Invoke-RestMethod http://localhost:8080/categories-produits
+Invoke-RestMethod http://localhost:8080/departments
+Invoke-RestMethod http://localhost:8080/students
+Invoke-RestMethod "http://localhost:8080/students?departmentId=1"
 ```
 
-Prenez un identifiant retourne, puis testez les details avec
-`GET /produits/{id}`, `GET /stocks/{id}` ou
-`GET /categories-produits/{id}`. La collection Postman contient aussi une
-creation de stock et une creation de produit. Pour tester une association
-produit-stock, utilisez `PUT /produits/{productId}/stock/{stockId}`.
-
-### Fournisseurs et secteurs d'activite
-
-Ces ressources sont gerees par `supplier-service` :
+Creez un etudiant (l'email doit etre unique ; `departmentId` est facultatif) :
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/fournisseurs
-Invoke-RestMethod http://localhost:8080/secteurs-activite
-```
-
-Utilisez un identifiant existant pour `GET /fournisseurs/{id}` ou pour
-l'association `PUT /fournisseurs/{supplierId}/secteurs-activite/{sectorId}`.
-La creation d'un fournisseur requiert aussi les details obligatoires indiques
-dans [Limites fonctionnelles](#limites-fonctionnelles).
-
-### Factures et appels entre microservices
-
-La creation d'une facture teste aussi l'appel de `purchase-service` vers
-`product-service`. Obtenez d'abord un identifiant reel depuis
-`GET http://localhost:8080/produits`, puis utilisez-le dans une nouvelle
-facture. Cet exemple cree une facture et une ligne ; ne l'envoyez qu'une fois
-si vous ne souhaitez pas creer plusieurs donnees :
-
-```powershell
-$product = (Invoke-RestMethod http://localhost:8080/produits |
-  Select-Object -First 1)
 $body = @{
-  dateCreationFacture = (Get-Date -Format 'yyyy-MM-dd')
-  archivee = $false
-  detailsFacture = @(
-    @{
-      qteCommandee = 1
-      pourcentageRemise = 0
-      produit = @{ idProduit = $product.idProduit }
-    }
-  )
-} | ConvertTo-Json -Depth 5
-
-Invoke-RestMethod -Method Post `
-  -Uri http://localhost:8080/facture/add-facture `
-  -ContentType 'application/json' `
-  -Body $body
+  firstName = 'Test'; lastName = 'Demo'; email = 'test.demo@fst.test'
+  dateOfBirth = '2003-05-14'; departmentId = 1
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/students `
+  -ContentType 'application/json' -Body $body
 ```
 
-La facture retournee doit contenir un identifiant et un montant calcule depuis
-le prix du produit. Testez ensuite :
+Un email deja utilise donne `409`, un departement inconnu `400`, un etudiant
+inconnu `404`. Un departement qui a encore des etudiants ne peut pas etre
+supprime (`409`).
+
+### Cours
+
+Les cours sont geres par `course-service` :
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/facture/retrieve-all-factures
-Invoke-RestMethod http://localhost:8080/facture/retrieve-facture/1
+Invoke-RestMethod http://localhost:8080/courses
+Invoke-RestMethod http://localhost:8080/courses/1
 ```
 
-Remplacez `1` par l'identifiant de la facture creee. Les autres operations
-disponibles sont listees dans [Endpoints API](#endpoints-api).
+Le code est stocke en majuscules et doit etre unique (`409` sinon) ; les
+credits vont de 1 a 20.
 
-### Reglements et operateurs
+### Inscriptions et appels entre microservices
+
+La creation d'une inscription teste l'appel de `enrollment-service` vers
+`student-service` et `course-service`. Prenez un etudiant et un cours existants
+(ici l'etudiant 1 et le cours 8). Cet exemple cree une donnee ; ne l'envoyez
+qu'une fois :
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/reglements
-Invoke-RestMethod http://localhost:8080/operateurs
+$body = @{ studentId = 1; courseId = 8 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/enrollments `
+  -ContentType 'application/json' -Body $body
 ```
 
-Utilisez l'identifiant d'une facture pour tester
-`GET /reglements/facture/{factureId}`. Les paiements de demonstration sont
-crees avec les factures si le seeder est active.
+L'inscription retournee contient `studentName`, `courseCode` et `courseName`,
+lus dans les deux autres services. La date vaut aujourd'hui et le statut
+`ACTIVE` s'ils ne sont pas fournis. Un etudiant ou un cours inconnu donne
+`404` ; une deuxieme inscription `ACTIVE` du meme etudiant au meme cours donne
+`409`. Testez ensuite :
+
+```powershell
+Invoke-RestMethod http://localhost:8080/enrollments
+Invoke-RestMethod "http://localhost:8080/enrollments?studentId=1"
+Invoke-RestMethod http://localhost:8080/enrollments/1/details
+```
+
+`/details` renvoie l'inscription avec l'etudiant et le cours complets, tels
+que leurs services les renvoient. Les statuts possibles sont `ACTIVE`,
+`COMPLETED`, `FAILED`, `DROPPED` et `WITHDRAWN` ; la note va de 0 a 20.
 
 ### Endpoints API
 
@@ -306,51 +312,47 @@ services peuvent aussi etre testes directement sur leurs ports locaux
 
 | Domaine | Endpoints |
 | ------- | --------- |
-| Stocks | `GET/POST /stocks`, `GET/PUT/DELETE /stocks/{id}` |
-| Produits | `GET/POST /produits`, `GET/PUT/DELETE /produits/{id}`, `PUT /produits/{id}/stock/{stockId}` |
-| Categories | `GET/POST /categories-produits`, `GET/PUT/DELETE /categories-produits/{id}` |
-| Fournisseurs | `GET/POST /fournisseurs`, `GET/PUT/DELETE /fournisseurs/{id}`, `PUT /fournisseurs/{id}/secteurs-activite/{secteurId}` |
-| Secteurs | `GET/POST /secteurs-activite`, `GET/PUT/DELETE /secteurs-activite/{id}` |
-| Operateurs | `GET/POST /operateurs`, `GET/PUT/DELETE /operateurs/{id}` |
-| Factures | `GET /facture/retrieve-all-factures`, `GET /facture/retrieve-facture/{id}`, `POST /facture/add-facture`, `PUT /facture/cancel-facture/{id}`, `GET /facture/getFactureByFournisseur/{supplierId}`, `PUT /facture/assignOperateurToFacture/{operatorId}/{invoiceId}`, `GET /facture/pourcentageRecouvrement/{startDate}/{endDate}` |
-| Reglements | `GET/POST /reglements`, `GET/PUT/DELETE /reglements/{id}`, `GET /reglements/facture/{factureId}`, `GET /reglements/revenue?startDate=yyyy-MM-dd&endDate=yyyy-MM-dd` |
+| Departements | `GET/POST /departments`, `GET/PUT/DELETE /departments/{id}` |
+| Etudiants | `GET/POST /students` (filtre `?departmentId=`), `GET/PUT/DELETE /students/{id}` |
+| Cours | `GET/POST /courses`, `GET/PUT/DELETE /courses/{id}` |
+| Cours CQRS | `POST /cqrs/courses`, `PUT /cqrs/courses/{id}` (commandes, `202`), `GET /cqrs/courses`, `GET /cqrs/courses/{id}` (requetes) |
+| Inscriptions | `GET/POST /enrollments` (filtres `?studentId=` et `?courseId=`), `GET/PUT/DELETE /enrollments/{id}`, `GET /enrollments/{id}/details` |
 
 Swagger est disponible pour chaque API metier :
 
-- <http://localhost:8081/swagger-ui/index.html> — produits, stocks, categories ;
-- <http://localhost:8082/swagger-ui/index.html> — fournisseurs et secteurs ;
-- <http://localhost:8083/swagger-ui/index.html> — factures, reglements, operateurs.
+- <http://localhost:8081/swagger-ui/index.html> — cours et API CQRS ;
+- <http://localhost:8082/swagger-ui/index.html> — departements et etudiants ;
+- <http://localhost:8083/swagger-ui/index.html> — inscriptions.
 
 ### Tester le retry et le circuit breaker
 
-Les circuit breakers `productClient` et `supplierClient`, configures dans
-[`config-repo/purchase-service.yml`](./config-repo/purchase-service.yml),
-comptent les appels vers les services produit et fournisseur. Il s'ouvre apres au moins cinq
-appels observes si au moins 50 % echouent. Une fenetre glissante de dix appels
-est utilisee ; en etat ouvert, la duree d'attente est de dix secondes. Les
-erreurs `404` du produit sont ignorees par le calcul du taux d'echec.
+Les circuit breakers `studentClient` et `courseClient`, configures dans
+[`config-repo/enrollment-service.yml`](./config-repo/enrollment-service.yml),
+comptent les appels vers les services etudiant et cours. Un breaker s'ouvre
+apres au moins cinq appels observes si au moins 50 % echouent. Une fenetre
+glissante de dix appels est utilisee ; en etat ouvert, la duree d'attente est
+de dix secondes. Les erreurs `404` sont ignorees par le calcul du taux d'echec.
 
 Pour une experience locale **uniquement** :
 
-1. Verifiez d'abord que le stack est sain et relevez un `idProduit` existant.
-2. Arretez temporairement le service produit :
+1. Verifiez d'abord que le stack est sain et relevez un `idStudent` et un
+   `idCourse` existants.
+2. Arretez temporairement le service des cours :
 
    ```powershell
-   docker compose stop product-service
+   docker compose stop course-service
    ```
 
-3. Envoyez plusieurs fois (au moins cinq appels) une creation de facture avec
-   un identifiant de produit reel. L'appel doit echouer, car le produit est
-   indisponible ; la facture n'est pas enregistree si la lecture du produit
-   echoue.
+3. Envoyez plusieurs fois (au moins cinq appels) une creation d'inscription.
+   L'appel doit echouer avec `503` ; l'inscription n'est pas enregistree.
+   La liste `GET /enrollments` reste disponible, avec `"degraded": true`.
 4. Consultez les metriques `resilience4j_circuitbreaker_*` dans Prometheus ou
    le dashboard Grafana. Le nombre d'appels et le taux d'echec doivent changer ;
-   selon l'ordre des retries, plusieurs tentatives internes peuvent etre
-   comptabilisees pour une requete HTTP.
+   chaque tentative du retry est comptee par le circuit breaker.
 5. Redemarrez le service et attendez son retour a l'etat `healthy` :
 
    ```powershell
-   docker compose start product-service
+   docker compose start course-service
    docker compose ps
    ```
 
@@ -360,24 +362,25 @@ d'erreur plus longs que les appels normaux.
 
 ## Tester le frontend
 
-Ouvrez <http://localhost:4200>. L'application doit afficher son ecran d'accueil
-et charger les factures depuis la gateway. Essayez ensuite les ecrans Produits,
-Stocks, Categories, Fournisseurs, Secteurs, Operateurs et Reglements. Verifiez
-qu'une liste s'affiche, ouvrez un detail, et essayez les formulaires/actions
-disponibles. Chaque liste a une zone de recherche (sur toutes les colonnes) ;
-des filtres sont proposes sur les factures (statut), les produits (categorie,
-stock), les fournisseurs (categorie) et les stocks (niveau par rapport au
-minimum). Les fonctions non prises en charge par l'API sont signalees plus
-bas.
+Ouvrez <http://localhost:4200>. L'application affiche la liste des inscriptions,
+chargee depuis la gateway. Essayez ensuite les ecrans Etudiants (Students),
+Cours (Courses) et Departements (Departments). Verifiez qu'une liste
+s'affiche, ouvrez un detail, et essayez les formulaires. Chaque liste a une zone
+de recherche (sur toutes les colonnes) ; des filtres sont proposes sur les
+etudiants (departement), les cours (credits) et les inscriptions (statut,
+etudiant, cours). Le detail d'un etudiant montre ses inscriptions, celui d'un
+cours ses etudiants inscrits, celui d'un departement ses etudiants. Si
+`student-service` ou `course-service` ne repond pas, la liste des inscriptions
+affiche un bandeau "degraded" et les inscriptions sans les noms.
 
 Pour confirmer que Nginx relaie une requete a la gateway :
 
 ```powershell
-Invoke-RestMethod http://localhost:4200/api/produits
+Invoke-RestMethod http://localhost:4200/api/courses
 ```
 
 Cette requete doit retourner les memes donnees que
-`http://localhost:8080/produits`. Si vous lancez Angular hors de Docker,
+`http://localhost:8080/courses`. Si vous lancez Angular hors de Docker,
 depuis `frontend/` :
 
 ```powershell
@@ -393,8 +396,8 @@ Le serveur Angular ecoute par defaut sur le port 4200 et son proxy
 Prometheus recupere les donnees de la gateway et de chaque service metier
 toutes les quinze secondes sur `/actuator/prometheus`. Verifiez les cibles ici :
 
-- <http://localhost:9090/targets> — `api-gateway`, `product-service`,
-  `supplier-service` et `purchase-service` doivent etre `UP` ;
+- <http://localhost:9090/targets> — `api-gateway`, `course-service`,
+  `student-service` (deux cibles) et `enrollment-service` doivent etre `UP` ;
 - <http://localhost:9090/graph> — console de requetes PromQL.
 
 Exemples de requetes PromQL a saisir dans Prometheus :
@@ -416,8 +419,8 @@ breaker ne sont creees qu'apres son utilisation, notamment avec le test
 d'indisponibilite ci-dessus.
 
 Grafana est provisionne avec Prometheus comme datasource et le tableau de bord
-**Achat microservices**. Ouvrez directement :
-<http://localhost:3000/d/achat-microservices/achat-microservices>. Si une page
+**Student management microservices**. Ouvrez directement :
+<http://localhost:3000/d/sms-microservices/sms-microservices>. Si une page
 de connexion apparait, les valeurs locales par defaut de l'image Grafana sont
 `admin` / `admin` (Grafana peut demander de choisir un nouveau mot de passe).
 Le tableau de bord comporte :
@@ -435,49 +438,51 @@ est accessible.
 ## Tester les traces avec Zipkin
 
 Le sampling de tracing est configure a `1.0` en developpement. Generez des
-requêtes via la gateway, par exemple :
+requetes via la gateway, par exemple :
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/produits
-Invoke-RestMethod http://localhost:8080/fournisseurs
-Invoke-RestMethod http://localhost:8080/facture/retrieve-all-factures
+Invoke-RestMethod http://localhost:8080/courses
+Invoke-RestMethod http://localhost:8080/students
+Invoke-RestMethod http://localhost:8080/enrollments
 ```
 
 Ouvrez ensuite <http://localhost:9411>, choisissez un service, une periode
-incluant les appels, puis cliquez sur **Find Traces**. Une trace de lecture de
-factures peut inclure des appels de `purchase-service` vers `product-service`
-pour enrichir les lignes de facture. La liste brute des services observes est
-accessible a <http://localhost:9411/api/v2/services>.
+incluant les appels, puis cliquez sur **Find Traces**. Une trace de lecture des
+inscriptions montre la gateway, `enrollment-service`, puis ses appels vers
+`student-service` et `course-service` pour les noms. La liste brute des
+services observes est accessible a <http://localhost:9411/api/v2/services>.
 
 ## Tester CQRS et Axon
 
-Le service produit expose aussi une API CQRS sous `/cqrs/produits`, distincte
-des routes metier REST. Elle est routee par la gateway (port 8080) et reste
-accessible directement sur le port 8081. Elle utilise Axon Server, disponible
-sur <http://localhost:8024>. Le scenario 12 de la page des scenarios l'execute.
+Le service des cours expose aussi une API CQRS sous `/cqrs/courses`, distincte
+des routes REST `/courses` (le modele CQRS a sa propre table de lecture). Elle
+est routee par la gateway et utilise Axon Server, disponible sur
+<http://localhost:8024>. Le scenario 12 de la page des scenarios l'execute.
+
+- **Commande** : `POST /cqrs/courses` envoie une `CreateCourseCommand` a
+  l'agregat `CourseAggregate`, qui verifie les regles (code et nom non vides,
+  credits de 1 a 20) et emet un `CourseCreatedEvent`, stocke dans Axon Server.
+- **Projection** : `CourseProjection` (`@EventHandler`) ecrit la vue de
+  lecture `cqrs_course_view`.
+- **Requete** : `GET /cqrs/courses/{id}` envoie une `FindCourseQuery`, traitee
+  par un `@QueryHandler` de la projection.
 
 Envoyez une commande de creation :
 
 ```powershell
-$body = @{
-  codeProduit = 'CQRS-TEST-001'
-  libelleProduit = 'Produit de test CQRS'
-  prix = 10
-} | ConvertTo-Json
-
-$productId = Invoke-RestMethod -Method Post `
-  -Uri http://localhost:8081/cqrs/produits `
-  -ContentType 'application/json' `
-  -Body $body
-
-$productId
+$body = @{ code = 'CQ-001'; name = 'Cours CQRS'; credit = 3 } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri http://localhost:8080/cqrs/courses `
+  -ContentType 'application/json' -Body $body
+$result.courseId
+Invoke-RestMethod "http://localhost:8080/cqrs/courses/$($result.courseId)"
 ```
 
-La commande doit repondre `202 Accepted` avec l'identifiant du produit. La
-lecture de la projection est disponible a
-`GET http://localhost:8081/cqrs/produits/{productId}`. La projection etant
-eventuellement coherente, reessayez la lecture apres un court delai si
-l'evenement n'a pas encore ete traite. Cette commande ajoute une donnee de test.
+La commande repond `202 Accepted` avec `{"courseId": "..."}`. La projection
+etant eventuellement coherente, reessayez la lecture apres un court delai si
+l'evenement n'a pas encore ete traite (`404` en attendant). L'evenement est
+visible dans la console Axon Server. `PUT /cqrs/courses/{id}` envoie une
+`UpdateCourseCommand` ; une mise a jour sans changement n'emet aucun
+evenement. Cette commande ajoute une donnee de test.
 
 ## Page des scenarios de test
 
@@ -490,22 +495,24 @@ Prometheus, Axon Server et Swagger.
 
 | # | Scenario | Ce qu'il montre |
 | - | -------- | --------------- |
-| 1 | CRUD via la gateway | API REST : POST, GET, PUT, DELETE puis 404 |
-| 2 | Creation de facture | Appel synchrone Feign purchase -> product (prix reel) |
-| 3 | Repartition de charge | Appels repartis sur les deux instances supplier (gateway et Feign) |
-| 4 | RateLimiter | 12 requetes simultanees : 5 acceptees, 7 refusees en 429 |
+| 1 | CRUD via la gateway | API REST sur les departements : POST, GET, PUT, DELETE puis 404 |
+| 2 | Creation d'inscription | Appels synchrones Feign enrollment -> student et course (noms reels), 404 pour un cours inconnu |
+| 3 | Repartition de charge | Appels repartis sur les deux instances student (gateway et Feign) |
+| 4 | RateLimiter | 12 requetes simultanees sur `/courses` : 5 acceptees, 7 refusees en 429 |
 | 5 | Panne 1 : service indisponible | Retry, fallback 503 a la creation, lecture degradee |
 | 6 | Panne 2 : latence > 5 s | Timeout Feign de 5 s a chaque tentative, puis 503 (~15 s) |
 | 7 | Panne 3 : reponse incorrecte | JSON invalide detecte, fallback 503 |
-| 8 | Panne 4 : mauvaise configuration | Nom de service errone, echec rapide, puis correction |
+| 8 | Panne 4 : mauvaise configuration | Noms de services errones, echec rapide, puis correction |
 | 9 | Panne 5 : base de donnees arretee | Sante DOWN puis UP sans redemarrer le service |
-| 10 | Circuit breaker | CLOSED -> OPEN -> HALF_OPEN -> CLOSED |
-| 11 | Crash et reprise | Le service s'arrete (code 1) et Docker le relance seul |
+| 10 | Circuit breaker | `courseClient` : CLOSED -> OPEN -> HALF_OPEN -> CLOSED |
+| 11 | Crash et reprise | `course-service` s'arrete (code 1) et Docker le relance seul |
 | 12 | CQRS | Commande -> evenement -> projection -> requete |
 
-Le bouton **Reset failures & breakers** desactive toutes les pannes simulees
-et referme les circuit breakers. Les scenarios 2, 8 et 10 creent des factures
-de test, aussitot annulees (archivees).
+Les pannes 1 a 3 et le scenario 10 visent `course-service`, appele par
+`enrollment-service`. Le bouton **Reset failures & breakers** desactive toutes
+les pannes simulees et referme les circuit breakers. Les scenarios 2, 8 et 10
+creent des inscriptions de test, aussitot supprimees ; ils choisissent un
+etudiant et un cours sans inscription `ACTIVE` entre eux.
 
 Le navigateur ne peut pas arreter un conteneur : pour le scenario 9 (et, si
 vous le souhaitez, pour une vraie panne au scenario 5), la carte affiche les
@@ -513,40 +520,41 @@ commandes a taper dans `backend/` pendant que la page observe le systeme.
 
 ## Resilience et reprise apres panne
 
-**Appels entre services.** `purchase-service` appelle `product-service` et
-`supplier-service` avec Feign. Chaque appel passe par un Retry (3 tentatives,
+**Appels entre services.** `enrollment-service` appelle `student-service` et
+`course-service` avec Feign. Chaque appel passe par un Retry (3 tentatives,
 500 ms d'intervalle, uniquement pour les erreurs qu'une nouvelle tentative
 peut corriger : connexion refusee, timeout, 5xx) puis par un circuit breaker.
 Un `404` reste un `404` et n'est pas retente. Le timeout de lecture Feign est
 de 5 s.
 
-**Fallbacks honnetes.** Une creation de facture ne reussit jamais avec des
-donnees non verifiees : si le produit ou le fournisseur ne peut pas etre lu,
-la reponse est `503` avec un message clair. Une lecture se degrade : la liste
-des factures reste disponible, sans le detail des produits, avec
-`"degraded": true` (l'ecran de la facture affiche un bandeau).
+**Fallbacks honnetes.** Une inscription n'est jamais creee ou modifiee avec des
+donnees non verifiees : si l'etudiant ou le cours ne peut pas etre lu, la
+reponse est `503` avec un message clair et rien n'est enregistre. Une lecture
+se degrade : la liste des inscriptions reste disponible, sans les noms, avec
+`"degraded": true` (l'ecran affiche un bandeau). La liste ne fait que deux
+appels distants (tous les etudiants, tous les cours), pas deux par ligne.
 
 **RateLimiter.** La gateway applique un RateLimiter Resilience4j par ressource
-(`/produits`, `/facture`, ...) : 5 requetes par seconde, la suivante recoit
-`429 Too Many Requests` avec un corps RFC 7807 et l'en-tete `Retry-After`. Les
-appels Feign entre services ne passent pas par la gateway et ne sont donc pas
-limites.
+(`/courses`, `/students`, `/enrollments`, ...) : 5 requetes par seconde, la
+suivante recoit `429 Too Many Requests` avec un corps RFC 7807 et l'en-tete
+`Retry-After`. Les appels Feign entre services ne passent pas par la gateway et
+ne sont donc pas limites.
 
 **Pannes simulees.** Chaque service metier expose `/chaos` (uniquement si
 `CHAOS_ENABLED` vaut `true`, valeur par defaut en local) :
 
 ```powershell
-# Latence de 6 s sur product-service, via la gateway
-Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/product-service/chaos `
+# Latence de 6 s sur course-service, via la gateway
+Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/course-service/chaos `
   -ContentType 'application/json' -Body '{"mode":"LATENCY","delayMs":6000}'
 # Retour a la normale
-Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/product-service/chaos
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/course-service/chaos
 ```
 
 Modes : `LATENCY`, `ERROR` (500), `BAD_RESPONSE` (JSON tronque),
-`UNAVAILABLE` (503) ; `"misroute": true` sur `purchase-service` lui fait
-appeler un nom de service errone. `POST /chaos/crash` arrete la JVM avec le
-code 1, comme un crash.
+`UNAVAILABLE` (503) ; `"misroute": true` sur `enrollment-service` lui fait
+appeler `student-servce` et `course-servce`, des noms inconnus d'Eureka.
+`POST /chaos/crash` arrete la JVM avec le code 1, comme un crash.
 
 **Reprise automatique.** Tous les conteneurs ont `restart: unless-stopped` :
 un service qui plante est relance par Docker, se reinscrit dans Eureka et la
@@ -558,10 +566,10 @@ redemarrer le service. Etat des circuit breakers :
 
 ## Repartition de charge
 
-`supplier-service` tourne en deux instances (`supplier-1` et `supplier-2`,
-service `supplier-service-2` dans `compose.yaml`). Les deux s'inscrivent dans
-Eureka sous le meme nom. La gateway (`lb://supplier-service`) et les clients
-Feign (`@FeignClient(name = "supplier-service")`) choisissent une instance a
+`student-service` tourne en deux instances (`student-1` et `student-2`,
+service `student-service-2` dans `compose.yaml`). Les deux s'inscrivent dans
+Eureka sous le meme nom. La gateway (`lb://student-service`) et le client
+Feign (`@FeignClient(name = "student-service")`) choisissent une instance a
 chaque appel avec **Spring Cloud LoadBalancer** (round robin). Ribbon, utilise
 dans d'anciens TP, a ete retire de Spring Cloud en 2020 : ses proprietes
 `ribbon.*` n'ont plus d'effet.
@@ -570,9 +578,9 @@ Chaque reponse des services metier porte l'en-tete `X-Instance-Id` :
 
 ```powershell
 1..6 | ForEach-Object {
-  (Invoke-WebRequest http://localhost:8080/svc/supplier-service/lb/whoami).Headers['X-Instance-Id']
+  (Invoke-WebRequest http://localhost:8080/svc/student-service/lb/whoami).Headers['X-Instance-Id']
 }
-Invoke-RestMethod "http://localhost:8080/svc/purchase-service/lb/supplier-calls?n=10"
+Invoke-RestMethod "http://localhost:8080/svc/enrollment-service/lb/student-calls?n=10"
 ```
 
 ## Tests automatises
@@ -594,9 +602,13 @@ Pour compiler et tester les microservices, Java 21 est necessaire. Depuis
 
 Chaque microservice garde son propre `pom.xml` et wrapper Maven : la meme
 commande fonctionne aussi depuis son dossier (par exemple
-`backend/purchase-service/`). Les tests de demarrage des services metier
+`backend/enrollment-service/`). Les tests de demarrage des services metier
 utilisent le profil `test` (base H2 en memoire, sans config-server, Eureka,
-Zipkin ni Axon Server) : ils ne necessitent ni MySQL ni Docker.
+Zipkin ni Axon Server) : ils ne necessitent ni MySQL ni Docker. Les tests
+couvrent les controleurs (`@WebMvcTest`), les services (avec et sans Mockito),
+les mappers, l'agregat CQRS (`AggregateTestFixture` d'Axon), la projection, la
+resilience des appels Feign (retry, fallback, circuit breaker, nom de service
+errone) et le seeder des inscriptions.
 
 ## Qualite : CI et SonarQube
 
@@ -682,12 +694,12 @@ Les principaux fichiers de configuration sont :
 | `compose.yaml` | Images, ports, variables, volumes et ordre de demarrage |
 | `config-repo/application.yml` | Eureka, Actuator et tracing partages |
 | `config-repo/api-gateway.yml` | Routes HTTP de la gateway |
-| `config-repo/product-service.yml` | Port et base produit |
-| `config-repo/supplier-service.yml` | Port et base fournisseur |
-| `config-repo/purchase-service.yml` | Port, base, Feign, retry et circuit breaker |
+| `config-repo/course-service.yml` | Port, base des cours et Axon Server |
+| `config-repo/student-service.yml` | Port et base des etudiants |
+| `config-repo/enrollment-service.yml` | Port, base, Feign, retry et circuit breaker |
 | `observability/prometheus.yml` | Cibles scrutees par Prometheus |
-| `observability/grafana/provisioning/` | Datasource et fournisseur de dashboards |
-| `observability/grafana/dashboards/` | Definition du dashboard Achat |
+| `observability/grafana/provisioning/` | Datasource et chargement des dashboards |
+| `observability/grafana/dashboards/` | Definition du dashboard des microservices |
 | `mysql/init/01-databases.sql` | Bases et comptes MySQL initiaux |
 
 ## Depannage
@@ -701,38 +713,38 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 ```
 
 Attendez que la gateway et les microservices soient sains. Depuis le navigateur,
-`http://localhost:4200/api/produits` permet de distinguer un probleme de proxy
+`http://localhost:4200/api/courses` permet de distinguer un probleme de proxy
 d'un probleme de service.
 
 ### La gateway retourne 503 ou une route ne fonctionne pas
 
 Verifiez que les trois services metier sont `healthy` et inscrits dans Eureka.
-Consultez `docker compose logs discovery-server api-gateway product-service
-supplier-service purchase-service`. La gateway utilise les noms de services
+Consultez `docker compose logs discovery-server api-gateway course-service
+student-service enrollment-service`. La gateway utilise les noms de services
 Eureka, pas les adresses `localhost` a l'interieur des conteneurs.
 
-### `purchase-service` ne demarre pas avec les donnees de demonstration
+### Les inscriptions de demonstration n'apparaissent pas
 
-Consultez ses journaux :
+Consultez les journaux du service :
 
 ```powershell
-docker compose logs --tail 200 purchase-service
+docker compose logs --tail 200 enrollment-service
 ```
 
-Le seeder d'achat utilise les codes produit pour associer les lignes de facture.
-Si les anciennes donnees contiennent des codes en doublon, il choisit
-deterministement l'identifiant le plus petit et consigne un avertissement.
-Des donnees de reference absentes (produit/fournisseur) ou une base
-inaccessible empechent toujours le seed de s'executer correctement. Pour
-demarrer sans inserer les donnees de demonstration, mettez
-`APP_SEED_ENABLED=false` dans `.env`, puis redemarrez le service.
+Le seeder des inscriptions associe chaque ligne a un etudiant (par email) et a
+un cours (par code). Il attend que `student-service` et `course-service`
+repondent et aient charge leurs donnees : 20 essais, 3 s d'intervalle ; chaque
+essai journalise l'email ou le code encore introuvable. Ensuite il abandonne
+avec un avertissement et le service demarre sans les inscriptions d'exemple.
+Il ne fait rien si la base contient deja des inscriptions. Pour demarrer sans donnees de demonstration, mettez
+`APP_SEED_ENABLED=false` dans `.env`, puis redemarrez les services.
 
 ### Prometheus cible un service `DOWN`
 
 Confirmez que le service cible fonctionne, puis ouvrez
 `http://localhost:9090/targets`. Depuis un conteneur, les noms cibles sont
-`api-gateway`, `product-service`, `supplier-service` et `purchase-service`.
-L'endpoint attendu est `/actuator/prometheus`.
+`api-gateway`, `course-service`, `student-service`, `student-service-2` et
+`enrollment-service`. L'endpoint attendu est `/actuator/prometheus`.
 
 ### Port deja utilise
 
@@ -748,22 +760,19 @@ les journaux `docker compose logs mysql` et les identifiants applicatifs dans
 `compose.yaml`. Ne supprimez pas le volume avant d'avoir sauvegarde les donnees
 que vous souhaitez conserver.
 
-## Limites fonctionnelles
+## Regles metier et limites
 
-- Les paiements ne peuvent pas etre crees ou modifies via l'API : la facture
-  associee est obligatoire mais ignoree en JSON. L'interface permet de les
-  consulter et de les supprimer.
-- Une facture peut etre creee et annulee (archivee), mais n'a pas d'endpoint de
-  modification ou de suppression.
-- L'endpoint `GET /facture/retrieve-facture/{id}` peut repondre `200` avec un
-  corps vide lorsqu'aucune facture ne porte cet identifiant.
-- La categorie d'un produit ne peut pas etre definie par l'API actuelle ; son
-  champ de categorie est ignore en JSON. L'association a un stock est disponible.
-- La creation d'un fournisseur exige `detailFournisseur.adresse` et
-  `detailFournisseur.matricule`. A la mise a jour, omettre `detailFournisseur`
-  conserve les details existants.
-- Le mot de passe d'un operateur est requis a la creation comme a la mise a
-  jour, mais n'est jamais retourne.
+- Codes de cours, noms de departements et emails d'etudiants sont uniques
+  (sans tenir compte de la casse) : un doublon donne `409`.
+- Un departement ne peut etre supprime que s'il n'a plus d'etudiants (`409`).
+- Un etudiant ne peut avoir qu'une inscription `ACTIVE` a un meme cours
+  (`409`) ; les inscriptions terminees (`COMPLETED`, `FAILED`, ...) restent
+  dans l'historique.
+- Les inscriptions gardent seulement les identifiants de l'etudiant et du
+  cours. Supprimer un etudiant ou un cours ne supprime pas ses inscriptions :
+  elles s'affichent ensuite sans nom (pas de cle etrangere entre bases).
+- Le modele CQRS des cours (`/cqrs/courses`) est separe du CRUD `/courses` :
+  un cours cree par l'un n'apparait pas dans l'autre.
 
 ## Securite et production
 

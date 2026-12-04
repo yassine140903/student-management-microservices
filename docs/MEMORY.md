@@ -2,7 +2,45 @@
 
 Measured values only. Each entry gives the date, the state of the stack and the command used.
 
-## 2026-12-04: full stack, idle after running the 12 scenarios
+The first three entries were measured on the previous domain of this repository (a purchasing
+application with product-, supplier- and purchase-service), before the rebuild as student management.
+The topology was the same (13 containers, same images for the platform), but the business services
+were different code: those numbers are kept for reference, not as a measure of the current stack.
+
+## 2026-12-04: student management stack, idle after running the 12 scenarios
+
+PC and Docker as below (7.575 GiB Docker limit, no `.wslconfig`). Stack: the 13 containers of `backend/compose.yaml`
+after the rebuild (`docker compose down -v --remove-orphans`, then `docker compose up --build -d`), seed data on, all
+12 scenarios run once in the browser. course-service had restarted once (crash scenario). SonarQube not running.
+
+Command, from `backend/`:
+
+```powershell
+docker stats --no-stream --format "{{.Name}}	{{.MemUsage}}	{{.MemPerc}}"
+```
+
+| Container | Memory | % of the Docker limit |
+|---|---|---|
+| axon-server | 750.7 MiB | 9.68 % |
+| course-service | 533.4 MiB | 6.88 % |
+| enrollment-service | 489.3 MiB | 6.31 % |
+| grafana | 463.5 MiB | 5.98 % |
+| mysql | 461.7 MiB | 5.95 % |
+| student-service | 416.8 MiB | 5.37 % |
+| student-service-2 | 385.8 MiB | 4.97 % |
+| discovery-server | 355.6 MiB | 4.59 % |
+| api-gateway | 325.2 MiB | 4.19 % |
+| config-server | 296.7 MiB | 3.82 % |
+| zipkin | 294.9 MiB | 3.80 % |
+| prometheus | 55.4 MiB | 0.71 % |
+| frontend (Nginx) | 16.5 MiB | 0.21 % |
+| **Total** | **4,845.5 MiB (4.7 GiB)** | |
+
+Same moment on the Windows side (Docker Desktop, the Claude app with its browser pane; IntelliJ closed):
+`vmmemWSL` working set 4,579 MB (`Get-Process vmmem*`), free physical memory 1.48 GB
+(`(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB`). With IntelliJ open: **not measured**.
+
+## 2026-12-04 (previous domain): full stack, idle after running the 12 scenarios
 
 PC: Windows 11, 16 GB RAM (15.6 GB visible), Docker Desktop on WSL2 with its default limit (7.575 GiB, no `.wslconfig`).
 Stack: the 13 containers of `backend/compose.yaml`, with no `mem_limit` and no JVM heap caps. SonarQube was not running.
@@ -46,10 +84,10 @@ The same check on the Windows side, with Docker Desktop, a browser and the Claud
 The stack fits inside Docker's 7.6 GiB limit, but Windows has little free memory left. IntelliJ was not open during this measurement, so its memory use with the stack running is **not measured**. Measure again with IntelliJ and the browser open before the demo. If the PC starts swapping, the options are, in order:
 
 1. close what is not needed for the demo;
-2. stop `supplier-service-2` outside the load-balancing scenario;
+2. stop the second instance of the load-balanced service outside the load-balancing scenario;
 3. cap JVM heaps or set `mem_limit` (a Compose change: decide first).
 
-## 2026-12-04: local SonarQube added to the running stack
+## 2026-12-04 (previous domain): local SonarQube added to the running stack
 
 Started with `docker compose --profile sonar up -d sonarqube` while the 13 containers were running, then measured once SonarQube reported `UP`.
 Commands: `docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"` and `Get-CimInstance Win32_OperatingSystem` (`FreePhysicalMemory`).
@@ -61,7 +99,7 @@ Commands: `docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"` and `Get
 That brings the containers to about 6.8 GiB of Docker's 7.575 GiB limit, and Windows showed 0.9 GB free at that moment.
 For the demo, run the analysis beforehand. Then show the dashboard with only SonarQube running, or stop SonarQube while running the scenarios.
 
-### Scanner with the full stack: Docker engine crash (2026-12-04)
+### Scanner with the full stack: Docker engine crash (2026-12-04, previous domain)
 
 `scripts/sonar-local.ps1` was run with the 13 containers and SonarQube up. It failed twice in the same place: when the TypeScript analysis started its Node.js process. The third, detached run took the **Docker engine** down: every `docker` command answered `500 Internal Server Error`, and the `vmmemWSL` working set fell from 6,755 MB to 1,339 MB. `dmesg` in the Docker VM showed no OOM-killer line, so the exact cause is not proven. Memory pressure is the likely cause, because Docker was already using about 6.8 GiB of its 7.575 GiB.
 

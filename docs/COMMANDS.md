@@ -11,7 +11,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 cd backend
 .\mvnw.cmd verify                       # builds and tests the six services (H2 in memory, no Docker needed)
-.\mvnw.cmd -pl purchase-service verify  # one service only
+.\mvnw.cmd -pl enrollment-service verify  # one service only
 cd ..
 
 cd frontend
@@ -28,7 +28,7 @@ cd backend
 Copy-Item .env.example .env             # first time only
 docker compose up --build -d            # build images and start the 13 containers
 docker compose ps                       # wait for "healthy"
-docker compose logs -f purchase-service # follow one service's logs
+docker compose logs -f enrollment-service # follow one service's logs
 docker compose up --build -d frontend   # rebuild and restart one container after a change (needs internet)
 docker compose build                    # build every image ahead of time, while online
 .\mvnw.cmd -o verify                     # (in backend/) tests offline, from ~/.m2 only
@@ -40,47 +40,51 @@ docker compose restart axon-server      # before a demo: the unregistered Axon S
 
 ```powershell
 Invoke-RestMethod http://localhost:8080/actuator/health                      # gateway
-Invoke-RestMethod http://localhost:8888/purchase-service/default             # config served by config-server
+Invoke-RestMethod http://localhost:8888/enrollment-service/default           # config served by config-server
 Invoke-RestMethod http://localhost:8761/eureka/apps -Headers @{Accept='application/json'}   # Eureka registry
-Invoke-RestMethod http://localhost:8080/produits                             # business call through the gateway
+Invoke-RestMethod http://localhost:8080/students                             # business call through the gateway
+Invoke-RestMethod http://localhost:8080/enrollments                          # enrollment-service calls student- and course-service (Feign)
 ```
 
 ## Load balancing
 
 ```powershell
-# Which supplier instance answers, through the gateway (alternates supplier-1 / supplier-2)
-1..6 | ForEach-Object { (Invoke-WebRequest http://localhost:8080/svc/supplier-service/lb/whoami).Headers['X-Instance-Id'] }
-# Same from purchase-service through Feign
-Invoke-RestMethod "http://localhost:8080/svc/purchase-service/lb/supplier-calls?n=10"
+# Which student instance answers, through the gateway (alternates student-1 / student-2)
+1..6 | ForEach-Object { (Invoke-WebRequest http://localhost:8080/svc/student-service/lb/whoami).Headers['X-Instance-Id'] }
+# Same from enrollment-service through Feign
+Invoke-RestMethod "http://localhost:8080/svc/enrollment-service/lb/student-calls?n=10"
 ```
 
 ## Resilience and failures
 
 ```powershell
 # Rate limiter: 12 quick calls on one resource -> 5 x 200 then 429
-1..12 | ForEach-Object { try { (Invoke-WebRequest http://localhost:8080/stocks).StatusCode } catch { $_.Exception.Response.StatusCode.value__ } }
+1..12 | ForEach-Object { try { (Invoke-WebRequest http://localhost:8080/courses).StatusCode } catch { $_.Exception.Response.StatusCode.value__ } }
 
 # Failure switches (any business service): LATENCY, ERROR, BAD_RESPONSE, UNAVAILABLE
-Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/product-service/chaos -ContentType 'application/json' -Body '{"mode":"UNAVAILABLE"}'
-Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/purchase-service/chaos -ContentType 'application/json' -Body '{"misroute":true}'
-Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/product-service/chaos   # back to normal
+Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/course-service/chaos -ContentType 'application/json' -Body '{"mode":"UNAVAILABLE"}'
+Invoke-RestMethod -Method Put -Uri http://localhost:8080/svc/enrollment-service/chaos -ContentType 'application/json' -Body '{"misroute":true}'
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/course-service/chaos      # back to normal
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/svc/enrollment-service/chaos
 
 # Circuit breaker states and forcing one closed
 Invoke-RestMethod http://localhost:8083/actuator/circuitbreakers
-Invoke-RestMethod -Method Post -Uri http://localhost:8083/actuator/circuitbreakers/productClient -ContentType 'application/json' -Body '{"updateState":"CLOSE"}'
+Invoke-RestMethod -Method Post -Uri http://localhost:8083/actuator/circuitbreakers/courseClient -ContentType 'application/json' -Body '{"updateState":"CLOSE"}'
 
 # Real outages
-docker compose stop product-service ; docker compose start product-service   # service down / back
+docker compose stop course-service ; docker compose start course-service     # service down / back
 docker compose stop mysql ; docker compose start mysql                       # database down / back
-Invoke-RestMethod -Method Post http://localhost:8080/svc/product-service/chaos/crash   # crash: Docker restarts it
+Invoke-RestMethod -Method Post http://localhost:8080/svc/course-service/chaos/crash    # crash: Docker restarts it
 ```
 
 ## CQRS
 
 ```powershell
-$id = Invoke-RestMethod -Method Post -Uri http://localhost:8080/cqrs/produits -ContentType 'application/json' `
-  -Body '{"codeProduit":"CQRS-1","libelleProduit":"Produit CQRS","prix":10}'
-Invoke-RestMethod http://localhost:8080/cqrs/produits/$id      # read model (projection)
+# Command: 202 Accepted with {"courseId": "..."}
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8080/cqrs/courses -ContentType 'application/json' `
+  -Body '{"code":"CQ-001","name":"Cours CQRS","credit":3}'
+Invoke-RestMethod "http://localhost:8080/cqrs/courses/$($r.courseId)"   # query on the read model (projection)
+Invoke-RestMethod http://localhost:8080/cqrs/courses                     # all courses of the read model
 ```
 
 ## Quality
