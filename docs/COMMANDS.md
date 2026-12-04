@@ -45,6 +45,7 @@ Invoke-RestMethod http://localhost:8888/enrollment-service/default           # c
 Invoke-RestMethod http://localhost:8761/eureka/apps -Headers @{Accept='application/json'}   # Eureka registry
 Invoke-RestMethod http://localhost:8080/students                             # business call through the gateway
 Invoke-RestMethod http://localhost:8080/enrollments                          # enrollment-service calls student- and course-service (Feign)
+'SHOW DATABASES;' | docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot'   # (in backend/) one schema per service: courses_db, students_db, enrollments_db
 ```
 
 ## Load balancing

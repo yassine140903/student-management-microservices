@@ -3,6 +3,8 @@
 How to run the validation on the PC, and where each concept lives in the code. During the
 validation the professor asks "show me X": each section below gives the screen to open and,
 for code questions, the folder to show (a tour of the repo is enough, not file by file).
+Every command used to build, test, run and check the project is in `docs/COMMANDS.md`, in the
+order it is used: open it when asked how the project was built or tested.
 
 ## 1. Before the demo (about 5 minutes)
 
@@ -28,6 +30,7 @@ Open these tabs in the browser:
 | Prometheus targets | http://localhost:9090/targets |
 | Axon Server | http://localhost:8024 |
 | Swagger (one per service) | http://localhost:8081/swagger-ui/index.html, :8082, :8083 |
+| Postman (desktop app) | import `backend/postman/sms-api.postman_collection.json` and `backend/postman/sms-local.postman_environment.example.json`, select the environment **Student Management - Local Dev (Example)** |
 | GitHub repo, Jira board | (your links) |
 
 On the scenarios page, click **Reset failures & breakers** once: the status bar must show every
@@ -42,6 +45,7 @@ service `UP` and both circuit breakers `CLOSED`.
 | **Eureka** | http://localhost:8761 | `backend/discovery-server/` |
 | **API Gateway** | Every app call goes through `:8080` (frontend `/api` → gateway) | `backend/api-gateway/`, routes in `config-repo/api-gateway.yml` (`lb://...`) |
 | **REST API** | Swagger UI on 8081 / 8082 / 8083; scenario 1 | `@RestController` classes in each service's `*/controllers/` package; errors as RFC 7807 in `backend/sms-platform/.../web/ApiExceptionHandler.java` (shared library) |
+| **Postman** | Run `Gateway health`, `List students`, then a request of the *Resilience and load balancing* folder (every request goes through the gateway `:8080`) | `backend/postman/` (collection + example environment) |
 | **Feign (synchronous calls)** | Scenario 2 | `enrollment-service/.../integration/` (`StudentClient`, `CourseClient` = `@FeignClient`); used by `enrollment/services/EnrollmentService.java` |
 | **Load balancer** | Scenario 3 (bars split over student-1 / student-2); Eureka shows 2 instances | `lb://` in `config-repo/api-gateway.yml`; `@FeignClient(name = "student-service")`; Spring Cloud LoadBalancer comes with the Eureka client (no Ribbon: removed from Spring Cloud in 2020); second instance `student-service-2` in `backend/compose.yaml` |
 | **Resilience4j Retry / CircuitBreaker / fallback** | Scenarios 5–10; status bar shows breaker states | `ResilientStudentClient`, `ResilientCourseClient` (`@Retry`, `@CircuitBreaker`, `fallbackMethod`); values in `config-repo/enrollment-service.yml`; tests in `enrollment-service/src/test/.../ResilienceTest.java` |
@@ -52,7 +56,7 @@ service `UP` and both circuit breakers `CLOSED`.
 | **Grafana** | Dashboard "Student management microservices" (HTTP rate, latency, status codes, circuit breaker) | `backend/observability/grafana/` (provisioned datasource + dashboard JSON) |
 | **Zipkin tracing** | Create an enrollment, then Zipkin → Find traces → `api-gateway` → one trace with gateway → enrollment → student/course spans | `spring-boot-starter-zipkin` in the poms; sampling 1.0 in `config-repo/application.yml` |
 | **CQRS / Axon / the aggregate** | Scenario 12, then Axon Server :8024 → Search events | `course-service/.../cqrs/`: `model/CourseAggregate.java` (`@Aggregate`, `@CommandHandler`, `@EventSourcingHandler`), `model/CourseProjection.java` (`@EventHandler` + `@QueryHandler`), `commands/`, `events/`, `queries/`, `api/CourseCommandController.java`; aggregate tests in `CourseAggregateTest.java` (Axon `AggregateTestFixture`) |
-| **One database per service** | `docker compose exec mysql mysql -uroot -p -e "show databases"` | `backend/mysql/init/01-databases.sql`: 3 schemas, 3 users |
+| **One database per service** | In `backend/`: `'SHOW DATABASES;' \| docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot'` (no password to type: it uses the container's own) | `backend/mysql/init/01-databases.sql`: 3 schemas, 3 users |
 | **Frontend (excellence)** | http://localhost:4200: CRUD on departments, students, courses and enrollments, search box and filters on every list | `frontend/src/app/features/` |
 | **Tests / scenario page (excellence)** | http://localhost:4200/scenarios | `frontend/src/app/features/scenarios/`; backend tests: `backend/*/src/test/` |
 | **SonarQube (excellence)** | Local SonarQube (no SonarCloud): `docker compose --profile sonar up -d sonarqube`, then http://localhost:9000 (last analysis kept in the volume; start it only after the scenarios, or stop the stack) | `sonar-project.properties`, `.github/workflows/ci.yml` |
@@ -69,8 +73,8 @@ service `UP` and both circuit breakers `CLOSED`.
 6. 11 crash and recovery; while it restarts, show Eureka losing and regaining COURSE-SERVICE.
 7. 9 database down: type the two commands shown on the card. While MySQL is stopped, `Invoke-WebRequest http://localhost:8080/courses` answers 503 "The database is temporarily unavailable" (not 500).
 8. 12 CQRS → Axon Server events.
-9. Zipkin trace of an enrollment creation; Prometheus targets; Swagger.
-10. Code tour (table above), GitHub, Jira, SonarQube.
+9. Zipkin trace of an enrollment creation; Prometheus targets; Swagger, then the same calls in Postman.
+10. Code tour (table above), `docs/COMMANDS.md`, GitHub, Jira, SonarQube.
 
 ## 4. If something goes wrong
 

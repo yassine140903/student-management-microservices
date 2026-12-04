@@ -146,7 +146,7 @@ metier directement.
 ## Configurer les donnees de demonstration
 
 Compose cree les trois bases et comptes applicatifs via
-[`mysql/init/01-databases.sql`](./mysql/init/01-databases.sql). Les mots de
+[`backend/mysql/init/01-databases.sql`](/backend/mysql/init/01-databases.sql). Les mots de
 passe applicatifs et les ports internes sont definis dans `compose.yaml` et
 `config-repo/`.
 
@@ -216,8 +216,8 @@ Eureka, Actuator, Feign et Resilience4j.
 
 Le depot fournit :
 
-- la collection [`postman/sms-api.postman_collection.json`](./postman/sms-api.postman_collection.json) ;
-- l'environnement exemple [`postman/sms-local.postman_environment.example.json`](./postman/sms-local.postman_environment.example.json).
+- la collection [`backend/postman/sms-api.postman_collection.json`](/backend/postman/sms-api.postman_collection.json) ;
+- l'environnement exemple [`backend/postman/sms-local.postman_environment.example.json`](/backend/postman/sms-local.postman_environment.example.json).
 
 Dans Postman, importez les deux fichiers et selectionnez l'environnement
 **Student Management - Local Dev (Example)**. Sa variable `baseUrl` doit etre
@@ -327,7 +327,7 @@ Swagger est disponible pour chaque API metier :
 ### Tester le retry et le circuit breaker
 
 Les circuit breakers `studentClient` et `courseClient`, configures dans
-[`config-repo/enrollment-service.yml`](./config-repo/enrollment-service.yml),
+[`backend/config-repo/enrollment-service.yml`](/backend/config-repo/enrollment-service.yml),
 comptent les appels vers les services etudiant et cours. Un breaker s'ouvre
 apres au moins cinq appels observes si au moins 50 % echouent. Une fenetre
 glissante de dix appels est utilisee ; en etat ouvert, la duree d'attente est
@@ -629,18 +629,18 @@ errone), les seeders de donnees de demo et la bibliotheque `sms-platform`.
 
 ## Qualite : CI et SonarQube
 
-Le workflow GitHub Actions [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+Le workflow GitHub Actions [`.github/workflows/ci.yml`](/.github/workflows/ci.yml)
 construit et teste le backend (avec la couverture JaCoCo) et le frontend a
 chaque push et pull request, puis lance l'analyse SonarCloud si le secret
 `SONAR_TOKEN` est defini. La configuration d'analyse (Java + TypeScript) est
-dans [`sonar-project.properties`](../sonar-project.properties).
+dans [`sonar-project.properties`](/sonar-project.properties).
 
 Pour activer SonarCloud : connectez-vous a <https://sonarcloud.io> avec GitHub,
 importez le depot, desactivez l'analyse automatique (Administration > Analysis
 Method), puis ajoutez le token comme secret `SONAR_TOKEN` du depot GitHub.
 
 Solution de repli locale, sans internet : SonarQube et le scanner tournent dans
-Docker (SonarQube mesure a 1,99 Gio, voir [`docs/MEMORY.md`](../docs/MEMORY.md)).
+Docker (SonarQube mesure a 1,99 Gio, voir [`docs/MEMORY.md`](/docs/MEMORY.md)).
 
 Une seule fois, avec internet :
 
